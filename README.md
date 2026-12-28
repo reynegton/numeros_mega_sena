@@ -25,6 +25,14 @@ Exemplo de build local para Linux em modo debug:
 ./scripts/dev.sh run flutter build linux --debug
 ```
 
+## Build Android (GitHub Actions)
+
+O workflow [`.github/workflows/android-build.yml`](.github/workflows/android-build.yml) gera automaticamente o APK de release para Android (`mega-sena-conferencia-release.apk`).
+
+- **Triggers**: `push` na branch `main`, `pull_request` para `main`, tags `v*` e execução manual (`workflow_dispatch`).
+- **Baixar APK**: acesse `Actions` → `Build Android` → `Artifacts` e baixe `mega-sena-conferencia-android-apk`.
+- **Releases**: ao criar e enviar uma tag no formato `v*`, o APK é publicado automaticamente na página de **Releases** do repositório.
+
 ## Documentação
 
 Para detalhes de arquitetura, regras de negócio, precisão matemática, APIs e roadmap, consulte [docs/ANALISE.md](docs/ANALISE.md).
