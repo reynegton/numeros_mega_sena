@@ -1,0 +1,511 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mega_sena_conferencia/data/repositories/draw_repository.dart';
+import 'package:mega_sena_conferencia/data/repositories/settings_repository.dart';
+import 'package:mega_sena_conferencia/data/repositories/ticket_repository.dart';
+import 'package:mega_sena_conferencia/domain/models/draw_result.dart';
+import 'package:mega_sena_conferencia/domain/models/ticket.dart';
+import 'package:mega_sena_conferencia/domain/use_cases/prize_calculator.dart';
+import 'package:mega_sena_conferencia/ui/core/formatters/brl_formatter.dart';
+import 'package:mega_sena_conferencia/ui/core/theme/app_theme.dart';
+import 'package:mega_sena_conferencia/ui/core/widgets/number_ball.dart';
+import 'package:mega_sena_conferencia/ui/core/widgets/volante_grid.dart';
+import 'package:mega_sena_conferencia/ui/features/tickets/view_models/tickets_view_model.dart';
+import 'package:mega_sena_conferencia/ui/features/tickets/views/ticket_detail_view.dart';
+import 'package:mega_sena_conferencia/ui/features/tickets/views/tickets_view.dart';
+
+class _FakeTicketRepository implements TicketRepository {
+  _FakeTicketRepository([List<Ticket>? initial])
+    : _items = List<Ticket>.from(initial ?? const []);
+
+  final List<Ticket> _items;
+  final _controller = StreamController<List<Ticket>>.broadcast();
+
+  void _emit() {
+    final sorted = List<Ticket>.from(_items)
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    _controller.add(sorted);
+  }
+
+  @override
+  Stream<List<Ticket>> watchAllTickets() async* {
+    final sorted = List<Ticket>.from(_items)
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    yield sorted;
+    yield* _controller.stream;
+  }
+
+  @override
+  Future<List<Ticket>> getAllTickets() async {
+    return List<Ticket>.from(_items)
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
+  @override
+  Future<Ticket?> getTicketById(String id) async {
+    for (final item in _items) {
+      if (item.id == id) return item;
+    }
+    return null;
+  }
+
+  @override
+  Future<void> saveTicket(Ticket ticket) async {
+    final index = _items.indexWhere((t) => t.id == ticket.id);
+    if (index >= 0) {
+      _items[index] = ticket;
+    } else {
+      _items.add(ticket);
+    }
+    _emit();
+  }
+
+  @override
+  Future<void> deleteTicket(String id) async {
+    _items.removeWhere((t) => t.id == id);
+    _emit();
+  }
+
+  @override
+  Future<void> replaceAllTickets(List<Ticket> tickets) async {
+    _items
+      ..clear()
+      ..addAll(tickets);
+    _emit();
+  }
+
+  Future<void> dispose() => _controller.close();
+}
+
+class _FakeDrawRepository implements DrawRepository {
+  _FakeDrawRepository([List<DrawResult>? initial])
+    : _items = List<DrawResult>.from(initial ?? const []);
+
+  final List<DrawResult> _items;
+  final _controller = StreamController<List<DrawResult>>.broadcast();
+
+  @override
+  Stream<List<DrawResult>> watchAllDraws() async* {
+    yield List<DrawResult>.from(_items);
+    yield* _controller.stream;
+  }
+
+  @override
+  Stream<DrawResult?> watchLatestDraw() async* {
+    yield _items.isEmpty ? null : _items.first;
+  }
+
+  @override
+  Future<DrawResult?> getDraw(int contestNumber) async {
+    for (final draw in _items) {
+      if (draw.contestNumber == contestNumber) return draw;
+    }
+    return null;
+  }
+
+  @override
+  Future<List<DrawResult>> getAllDraws() async => List<DrawResult>.from(_items);
+
+  @override
+  Future<void> saveManualDraw(DrawResult draw) async {
+    final index = _items.indexWhere(
+      (d) => d.contestNumber == draw.contestNumber,
+    );
+    if (index >= 0) {
+      _items[index] = draw;
+    } else {
+      _items.add(draw);
+    }
+    _controller.add(List<DrawResult>.from(_items));
+  }
+
+  @override
+  Future<bool> deleteManualDraw(int contestNumber) async => false;
+
+  @override
+  Future<SyncDrawOutcome> syncContest(int contestNumber) =>
+      throw UnimplementedError();
+
+  @override
+  Future<int> syncFullCompactHistory() => throw UnimplementedError();
+
+  @override
+  Future<SyncDrawOutcome> syncLatestDraw() => throw UnimplementedError();
+
+  Future<void> dispose() => _controller.close();
+}
+
+class _FakeSettingsRepository implements SettingsRepository {
+  _FakeSettingsRepository();
+
+  double _simpleBetPrice = PrizeCalculator.defaultSimpleBetPrice;
+  final _priceController = StreamController<double>.broadcast();
+
+  @override
+  Stream<double> watchSimpleBetPrice() async* {
+    yield _simpleBetPrice;
+    yield* _priceController.stream;
+  }
+
+  @override
+  Future<double> getSimpleBetPrice() async => _simpleBetPrice;
+
+  @override
+  Future<void> setSimpleBetPrice(double price) async {
+    _simpleBetPrice = price;
+    _priceController.add(price);
+  }
+
+  @override
+  Stream<String> watchThemeMode() async* {
+    yield SettingsRepository.defaultThemeMode;
+  }
+
+  @override
+  Future<String> getThemeMode() async => SettingsRepository.defaultThemeMode;
+
+  @override
+  Future<void> setThemeMode(String mode) async {}
+
+  @override
+  Future<Map<String, String>> getAllSettings() async => {};
+
+  @override
+  Future<void> restoreSettings(Map<String, String> settings) async {}
+
+  Future<void> dispose() => _priceController.close();
+}
+
+void main() {
+  late _FakeTicketRepository ticketRepository;
+  late _FakeDrawRepository drawRepository;
+  late _FakeSettingsRepository settingsRepository;
+  late TicketsViewModel viewModel;
+
+  setUp(() {
+    ticketRepository = _FakeTicketRepository();
+    drawRepository = _FakeDrawRepository();
+    settingsRepository = _FakeSettingsRepository();
+    viewModel = TicketsViewModel(
+      ticketRepository: ticketRepository,
+      drawRepository: drawRepository,
+      settingsRepository: settingsRepository,
+    );
+  });
+
+  tearDown(() async {
+    viewModel.dispose();
+    await ticketRepository.dispose();
+    await drawRepository.dispose();
+    await settingsRepository.dispose();
+  });
+
+  Widget buildApp(Widget home) {
+    return MaterialApp(
+      theme: AppTheme.light,
+      home: home,
+    );
+  }
+
+  testWidgets('filtra bilhetes entre Todos, Avulso, Teimosinha e Bolão', (
+    tester,
+  ) async {
+    await ticketRepository.saveTicket(
+      Ticket(
+        id: 'single-1',
+        title: 'Bilhete Avulso A',
+        startContest: 3100,
+        contestCount: 1,
+        games: [
+          TicketGame(id: 'g1', numbers: [1, 2, 3, 4, 5, 6]),
+        ],
+        amountPaid: 6.0,
+        createdAt: DateTime.utc(2026, 1, 1),
+      ),
+    );
+    await ticketRepository.saveTicket(
+      Ticket(
+        id: 'teimosinha-1',
+        title: 'Bilhete Teimosinha B',
+        startContest: 3100,
+        contestCount: 3,
+        games: [
+          TicketGame(id: 'g2', numbers: [7, 8, 9, 10, 11, 12]),
+        ],
+        amountPaid: 18.0,
+        createdAt: DateTime.utc(2026, 1, 2),
+      ),
+    );
+    await ticketRepository.saveTicket(
+      Ticket(
+        id: 'bolao-1',
+        title: 'Bilhete Bolão C',
+        startContest: 3101,
+        contestCount: 1,
+        games: [
+          TicketGame(id: 'g3', numbers: [13, 14, 15, 16, 17, 18]),
+        ],
+        isBolao: true,
+        totalShares: 4,
+        myShares: 1,
+        amountPaid: 6.0,
+        createdAt: DateTime.utc(2026, 1, 3),
+      ),
+    );
+
+    await tester.pumpWidget(buildApp(TicketsView(viewModel: viewModel)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bilhete Avulso A'), findsOneWidget);
+    expect(find.text('Bilhete Teimosinha B'), findsOneWidget);
+    expect(find.text('Bilhete Bolão C'), findsOneWidget);
+    expect(find.text('Concurso #3100–#3102 • 1 jogo'), findsOneWidget);
+    expect(find.text('Bolão 1/4 cotas'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Avulso'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bilhete Avulso A'), findsOneWidget);
+    expect(find.text('Bilhete Teimosinha B'), findsNothing);
+    expect(find.text('Bilhete Bolão C'), findsNothing);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Teimosinha'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bilhete Avulso A'), findsNothing);
+    expect(find.text('Bilhete Teimosinha B'), findsOneWidget);
+    expect(find.text('Bilhete Bolão C'), findsNothing);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Bolão'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bilhete Avulso A'), findsNothing);
+    expect(find.text('Bilhete Teimosinha B'), findsNothing);
+    expect(find.text('Bilhete Bolão C'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Todos'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bilhete Avulso A'), findsOneWidget);
+    expect(find.text('Bilhete Teimosinha B'), findsOneWidget);
+    expect(find.text('Bilhete Bolão C'), findsOneWidget);
+  });
+
+  testWidgets('cadastra bilhete via VolanteGrid e persiste no repositório', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(buildApp(TicketsView(viewModel: viewModel)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(FloatingActionButton, 'Novo Bilhete'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Título (opcional)'),
+      'Meu Jogo Volante',
+    );
+
+    for (final number in const ['01', '05', '12', '23', '34', '45']) {
+      final ballFinder = find.descendant(
+        of: find.byType(VolanteGrid),
+        matching: find.text(number),
+      );
+      await tester.ensureVisible(ballFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(ballFinder);
+      await tester.pump();
+    }
+
+    final addGameButton = find.text('Adicionar jogo');
+    await tester.ensureVisible(addGameButton);
+    await tester.pumpAndSettle();
+    await tester.tap(addGameButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Jogos do bilhete (1)'), findsOneWidget);
+    expect(find.text('01 - 05 - 12 - 23 - 34 - 45'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Salvar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Meu Jogo Volante'), findsOneWidget);
+    final saved = await ticketRepository.getAllTickets();
+    expect(saved.length, 1);
+    expect(saved.first.games.first.numbers, [1, 5, 12, 23, 34, 45]);
+    expect(saved.first.amountPaid, 6.0);
+  });
+
+  testWidgets(
+    'entrada rápida valida linha a linha, destaca erro e adiciona apenas jogos válidos',
+    (tester) async {
+      tester.view.physicalSize = const Size(1000, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(buildApp(TicketsView(viewModel: viewModel)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.widgetWithText(FloatingActionButton, 'Novo Bilhete'),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Entrada Rápida'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byType(TextField).last,
+        '01 02 03 04 05 06\n10 20 30\nJogo B: 11, 22, 33, 44, 55, 60',
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Erros encontrados (1)'), findsOneWidget);
+      expect(find.textContaining('Linha 2:'), findsOneWidget);
+      expect(find.text('Adicionar jogos válidos (2)'), findsOneWidget);
+
+      final addValidButton = find.text('Adicionar jogos válidos (2)');
+      await tester.ensureVisible(addValidButton);
+      await tester.tap(addValidButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Jogos do bilhete (2)'), findsOneWidget);
+      expect(find.text('01 - 02 - 03 - 04 - 05 - 06'), findsOneWidget);
+      expect(find.text('11 - 22 - 33 - 44 - 55 - 60'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Salvar'));
+      await tester.pumpAndSettle();
+
+      final saved = await ticketRepository.getAllTickets();
+      expect(saved.length, 1);
+      expect(saved.first.games.length, 2);
+      expect(saved.first.games[1].label, 'Jogo B');
+      expect(saved.first.amountPaid, 12.0);
+    },
+  );
+
+  testWidgets(
+    'detalhe exibe conferência concurso a concurso, prêmio combinatório e cota de bolão',
+    (tester) async {
+      // Aposta de 7 dezenas com 5 acertos no concurso 3100:
+      // C(5,5)*C(2,1) = 2 Quinas, C(5,4)*C(2,2) = 5 Quadras.
+      final draw3100 = DrawResult(
+        contestNumber: 3100,
+        numbers: [1, 2, 3, 4, 5, 50],
+        source: DrawSource.manual,
+        drawDate: DateTime(2026, 5, 10),
+        quinaPrize: 10000.0,
+        quadraPrize: 1000.0,
+      );
+      // Concurso 3101 com acerto de Quadra, mas sem rateio oficial informado.
+      final draw3101 = DrawResult.manualProvisional(
+        contestNumber: 3101,
+        numbers: [1, 2, 3, 4, 40, 41],
+      );
+      // Concurso 3102 ainda sem sorteio cadastrado.
+
+      await drawRepository.saveManualDraw(draw3100);
+      await drawRepository.saveManualDraw(draw3101);
+
+      final ticket = Ticket(
+        id: 'combo-bolao',
+        title: 'Bolão Combinatório',
+        startContest: 3100,
+        contestCount: 3,
+        games: [
+          TicketGame(
+            id: 'g-7',
+            numbers: [1, 2, 3, 4, 5, 6, 7],
+            label: 'Jogo 7 dezenas',
+          ),
+        ],
+        isBolao: true,
+        totalShares: 5,
+        myShares: 2,
+        amountPaid: 50.4,
+        createdAt: DateTime.utc(2026, 5, 9),
+      );
+      await ticketRepository.saveTicket(ticket);
+
+      await tester.pumpWidget(
+        buildApp(
+          TicketDetailView(
+            viewModel: viewModel,
+            ticketId: ticket.id,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Concurso 3100: 2 Quinas, 5 Quadras = 2*10000 + 5*1000 = R$ 25.000,00 bruto
+      // Minha cota (2/5) = R$ 10.000,00
+      expect(find.text('Concurso #3100'), findsOneWidget);
+      expect(find.text('2 Quinas, 5 Quadras'), findsWidgets);
+      expect(
+        find.text(
+          'Prêmio bruto: ${BrlFormatter.formatCurrency(25000.0)}',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Sua cota (2/5): ${BrlFormatter.formatCurrency(10000.0)}',
+        ),
+        findsOneWidget,
+      );
+
+      // Verifica que as bolinhas acertadas no jogo usam BallState.matched.
+      final matchedBalls = tester
+          .widgetList<NumberBall>(find.byType(NumberBall))
+          .where((ball) => ball.state == BallState.matched)
+          .map((ball) => ball.number)
+          .toList();
+      expect(matchedBalls, containsAll([1, 2, 3, 4, 5]));
+
+      // Rola para ver os concursos 3101 e 3102.
+      await tester.scrollUntilVisible(
+        find.text('Concurso #3101'),
+        300,
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Rateio pendente'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Concurso #3102'),
+        300,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Aguardando sorteio'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'em tela estreita (320x640) exibe chips de filtro em Wrap sem corte horizontal',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(buildApp(TicketsView(viewModel: viewModel)));
+      await tester.pumpAndSettle();
+
+      final wrapFinder = find.byType(Wrap);
+      expect(wrapFinder, findsOneWidget);
+
+      for (final label in const ['Todos', 'Avulso', 'Teimosinha', 'Bolão']) {
+        final chipFinder = find.descendant(
+          of: wrapFinder,
+          matching: find.widgetWithText(ChoiceChip, label),
+        );
+        expect(chipFinder, findsOneWidget);
+        expect(tester.getRect(chipFinder).right, lessThanOrEqualTo(320));
+      }
+
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

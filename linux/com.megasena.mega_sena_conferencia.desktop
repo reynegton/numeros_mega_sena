@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Mega-Sena Conferência
+Comment=Cadastro e conferência de jogos da Mega-Sena
+Exec=mega_sena_conferencia
+Icon=com.megasena.mega_sena_conferencia
+Terminal=false
+Type=Application
+Categories=Utility;Finance;
