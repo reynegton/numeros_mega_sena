@@ -17,11 +17,12 @@ modules:
   - name: numeros-mega-sena
     buildsystem: simple
     build-options:
-      append-path: /usr/lib/sdk/llvm21/bin
+      append-path: /usr/lib/sdk/llvm21/bin:/run/build/numeros-mega-sena/flutter/bin:/run/build/numeros-mega-sena/flutter/bin/cache/dart-sdk/bin
       prepend-ld-library-path: /usr/lib/sdk/llvm21/lib
       env:
         PUB_CACHE: /run/build/numeros-mega-sena/.pub-cache
         FLUTTER_SUPPRESS_ANALYTICS: 'true'
+        CI: 'true'
     sources:
       - type: dir
         path: ../..
@@ -41,13 +42,12 @@ modules:
       - git config --global --add safe.directory /run/build/numeros-mega-sena/flutter
       - git config --global --add safe.directory /run/build/numeros-mega-sena
       - 'if [ ! -f flutter/bin/cache/engine.stamp ] && [ -f flutter/bin/internal/engine.version ]; then cp flutter/bin/internal/engine.version flutter/bin/cache/engine.stamp; fi'
-      - export PATH="/run/build/numeros-mega-sena/flutter/bin:/run/build/numeros-mega-sena/flutter/bin/cache/dart-sdk/bin:$PATH"
       - flutter config --enable-linux-desktop --no-analytics
       - flutter pub get --offline
       - flutter build linux --release --no-pub
       - mkdir -p /app/mega_sena_conferencia /app/bin /app/lib
       - cp -r build/linux/x64/release/bundle/. /app/mega_sena_conferencia/
-      - 'SQLITE_LIB=$(find /usr/lib -maxdepth 2 -name ''libsqlite3.so.0'' | head -n 1); echo "Using system SQLite: ${SQLITE_LIB}"; ln -sf "${SQLITE_LIB}" /app/lib/libsqlite3.so; ln -sf "${SQLITE_LIB}" /app/mega_sena_conferencia/lib/libsqlite3.so'
+      - 'SQLITE_LIB=$(find /usr/lib -maxdepth 2 -name ''libsqlite3.so.0'' | head -n 1); test -n "${SQLITE_LIB}" && echo "Using system SQLite: ${SQLITE_LIB}" && ln -sf "${SQLITE_LIB}" /app/lib/libsqlite3.so && ln -sf "${SQLITE_LIB}" /app/mega_sena_conferencia/lib/libsqlite3.so'
       - printf '#!/bin/sh\nexec /app/mega_sena_conferencia/mega_sena_conferencia "$@"\n' > /app/bin/mega_sena_conferencia
       - chmod +x /app/bin/mega_sena_conferencia
       - install -Dm644 linux/flatpak/io.github.reynegton.NumerosMegaSena.desktop /app/share/applications/io.github.reynegton.NumerosMegaSena.desktop
