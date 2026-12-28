@@ -39,6 +39,7 @@ jobs:
 
       - name: Build Flatpak offline in sandbox
         run: |
+          mkdir -p /var/lib/dbus && ( [ -s /var/lib/dbus/machine-id ] || dbus-uuidgen > /var/lib/dbus/machine-id || true )
           python3 -c '
           from pathlib import Path
           s = Path("linux/flatpak/io.github.reynegton.NumerosMegaSena.yml").read_text(encoding="utf-8")
@@ -46,7 +47,7 @@ jobs:
           s = s.replace("- pubspec-sources.json", "- linux/flatpak/pubspec-sources.json", 1)
           Path(".flatpak-ci-manifest.yml").write_text(s, encoding="utf-8")
           '
-          flatpak-builder --force-clean --sandbox --state-dir=/tmp/fb-state --repo=/tmp/fb-repo /tmp/fb-build-dir .flatpak-ci-manifest.yml
+          flatpak-builder --force-clean --sandbox --disable-rofiles-fuse --state-dir=/tmp/fb-state --repo=/tmp/fb-repo /tmp/fb-build-dir .flatpak-ci-manifest.yml
           rm -f .flatpak-ci-manifest.yml
 
       - name: Generate Flatpak bundle
