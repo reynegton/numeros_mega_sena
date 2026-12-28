@@ -42,6 +42,8 @@ modules:
       - git config --global --add safe.directory /run/build/numeros-mega-sena/flutter
       - git config --global --add safe.directory /run/build/numeros-mega-sena
       - 'if [ ! -f flutter/bin/cache/engine.stamp ] && [ -f flutter/bin/internal/engine.version ]; then cp flutter/bin/internal/engine.version flutter/bin/cache/engine.stamp; fi'
+      - 'if [ -d flutter/.pub-preload-cache ]; then dart pub --suppress-analytics cache preload flutter/.pub-preload-cache/*.tar.gz; fi'
+      - 'dart pub --suppress-analytics get --offline --directory flutter/packages/flutter_tools && touch flutter/packages/flutter_tools/pubspec.lock'
       - flutter config --enable-linux-desktop --no-analytics
       - flutter pub get --offline
       - flutter build linux --release --no-pub
