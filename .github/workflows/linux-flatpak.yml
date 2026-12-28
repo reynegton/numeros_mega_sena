@@ -38,10 +38,19 @@ jobs:
           flatpak install -y --noninteractive flathub org.freedesktop.Sdk.Extension.llvm21//25.08
 
       - name: Build Flatpak offline in sandbox
-        run: flatpak-builder --force-clean --sandbox --repo=repo build-dir linux/flatpak/io.github.reynegton.NumerosMegaSena.yml
+        run: |
+          python3 -c '
+          from pathlib import Path
+          s = Path("linux/flatpak/io.github.reynegton.NumerosMegaSena.yml").read_text(encoding="utf-8")
+          s = s.replace("path: ../..", "path: .", 1)
+          s = s.replace("- pubspec-sources.json", "- linux/flatpak/pubspec-sources.json", 1)
+          Path(".flatpak-ci-manifest.yml").write_text(s, encoding="utf-8")
+          '
+          flatpak-builder --force-clean --sandbox --state-dir=/tmp/fb-state --repo=/tmp/fb-repo /tmp/fb-build-dir .flatpak-ci-manifest.yml
+          rm -f .flatpak-ci-manifest.yml
 
       - name: Generate Flatpak bundle
-        run: flatpak build-bundle repo io.github.reynegton.NumerosMegaSena-x86_64.flatpak io.github.reynegton.NumerosMegaSena
+        run: flatpak build-bundle /tmp/fb-repo io.github.reynegton.NumerosMegaSena-x86_64.flatpak io.github.reynegton.NumerosMegaSena
 
       - name: Validate AppStream and flatpak-builder-lint
         run: |
@@ -52,7 +61,7 @@ jobs:
             echo "=== LINT APPSTREAM ==="
             flatpak-builder-lint appstream linux/flatpak/io.github.reynegton.NumerosMegaSena.metainfo.xml || true
             echo "=== LINT REPO ==="
-            flatpak-builder-lint repo repo || true
+            flatpak-builder-lint repo /tmp/fb-repo || true
           else
             echo "flatpak-builder-lint nao encontrado diretamente no container"
           fi
