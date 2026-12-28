@@ -33,6 +33,17 @@ O workflow [`.github/workflows/android-build.yml`](.github/workflows/android-bui
 - **Baixar APK**: acesse `Actions` → `Build Android` → `Artifacts` e baixe `mega-sena-conferencia-android-apk`.
 - **Releases**: ao criar e enviar uma tag no formato `v*`, o APK é publicado automaticamente na página de **Releases** do repositório.
 
+## Build Linux Flatpak / Flathub
+
+O workflow [`.github/workflows/linux-flatpak.yml`](.github/workflows/linux-flatpak.yml) gera automaticamente o bundle offline instalável para Linux (`io.github.reynegton.NumerosMegaSena-x86_64.flatpak`).
+
+- **Baixar Flatpak**: acesse `Actions` → `Build Linux Flatpak` → `Artifacts` e baixe `mega-sena-conferencia-linux-flatpak` (ou na página de **Releases** em tags `v*`).
+- **Instalar localmente**:
+  ```bash
+  flatpak install --user io.github.reynegton.NumerosMegaSena-x86_64.flatpak
+  ```
+- **Guia de submissão ao Flathub**: consulte [docs/FLATHUB.md](docs/FLATHUB.md).
+
 ## Documentação
 
 Para detalhes de arquitetura, regras de negócio, precisão matemática, APIs e roadmap, consulte [docs/ANALISE.md](docs/ANALISE.md).
