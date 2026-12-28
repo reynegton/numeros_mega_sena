@@ -7,6 +7,7 @@ import 'data/repositories/draw_repository.dart';
 import 'data/repositories/favorite_game_repository.dart';
 import 'data/repositories/settings_repository.dart';
 import 'data/repositories/ticket_repository.dart';
+import 'data/services/app_update_service.dart';
 import 'data/services/backup_service.dart';
 import 'data/services/lottery_api_service.dart';
 import 'ui/core/navigation/app_router.dart';
@@ -25,11 +26,13 @@ class MegaSenaApp extends StatefulWidget {
     this.database,
     this.apiService,
     this.backupService,
+    this.appUpdateService,
   });
 
   final AppDatabase? database;
   final LotteryApiService? apiService;
   final BackupService? backupService;
+  final AppUpdateService? appUpdateService;
 
   @override
   State<MegaSenaApp> createState() => _MegaSenaAppState();
@@ -40,6 +43,7 @@ class _MegaSenaAppState extends State<MegaSenaApp> {
   late final AppDatabase _database;
   late final LotteryApiService _apiService;
   late final BackupService _backupService;
+  late final AppUpdateService _appUpdateService;
   late final DrawRepository _drawRepository;
   late final TicketRepository _ticketRepository;
   late final FavoriteGameRepository _favoriteGameRepository;
@@ -59,6 +63,7 @@ class _MegaSenaAppState extends State<MegaSenaApp> {
 
     _apiService = widget.apiService ?? LotteryApiService();
     _backupService = widget.backupService ?? const BackupService();
+    _appUpdateService = widget.appUpdateService ?? AppUpdateService();
 
     _drawRepository = DrawRepository(
       db: _database,
@@ -86,6 +91,7 @@ class _MegaSenaAppState extends State<MegaSenaApp> {
         Provider<AppDatabase>.value(value: _database),
         Provider<LotteryApiService>.value(value: _apiService),
         Provider<BackupService>.value(value: _backupService),
+        Provider<AppUpdateService>.value(value: _appUpdateService),
         Provider<DrawRepository>.value(value: _drawRepository),
         Provider<TicketRepository>.value(value: _ticketRepository),
         Provider<FavoriteGameRepository>.value(value: _favoriteGameRepository),
@@ -130,6 +136,7 @@ class _MegaSenaAppState extends State<MegaSenaApp> {
             favoriteGameRepository: _favoriteGameRepository,
             settingsRepository: _settingsRepository,
             backupService: _backupService,
+            appUpdateService: _appUpdateService,
           ),
         ),
       ],

@@ -45,8 +45,48 @@ jobs:
       - name: Run tests
         run: flutter test
 
+      - name: Configure Android release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "${ANDROID_KEYSTORE_BASE64}" ]; then
+            if [ -z "${ANDROID_KEYSTORE_PASSWORD}" ] || [ -z "${ANDROID_KEY_ALIAS}" ] || [ -z "${ANDROID_KEY_PASSWORD}" ]; then
+              echo "::error::Missing one or more Android signing secrets (ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD)."
+              exit 1
+            fi
+            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > "${{ runner.temp }}/upload-keystore.jks"
+            cat <<EOF > android/key.properties
+          storeFile=${{ runner.temp }}/upload-keystore.jks
+          storePassword=${ANDROID_KEYSTORE_PASSWORD}
+          keyAlias=${ANDROID_KEY_ALIAS}
+          keyPassword=${ANDROID_KEY_PASSWORD}
+          EOF
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "::error::Release signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) are required for tagged releases."
+            exit 1
+          else
+            echo "Android release signing secrets not set; using debug signing fallback for non-tag build."
+          fi
+
       - name: Build Android APK (release)
-        run: flutter build apk --release
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG_VERSION="${GITHUB_REF_NAME#v}"
+            BASE_VERSION="${TAG_VERSION%%-*}"
+            IFS='.' read -r V_MAJOR V_MINOR V_PATCH <<< "${BASE_VERSION}"
+            BUILD_NUMBER=$((10#${V_MAJOR} * 10000 + 10#${V_MINOR} * 100 + 10#${V_PATCH}))
+            echo "Building release APK version=${TAG_VERSION} build-number=${BUILD_NUMBER}"
+            flutter build apk --release --build-name="${TAG_VERSION}" --build-number="${BUILD_NUMBER}"
+          else
+            flutter build apk --release
+          fi
+
+      - name: Clean up signing credentials
+        if: always()
+        run: rm -f android/key.properties "${{ runner.temp }}/upload-keystore.jks"
 
       - name: Copy APK to friendly name
         run: cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/mega-sena-conferencia-release.apk

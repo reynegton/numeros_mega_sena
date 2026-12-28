@@ -1,0 +1,514 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
+
+/// Resultado da tentativa de abrir o instalador de APK no Android.
+enum ApkInstallOutcome {
+  started,
+  permissionRequired,
+  unsupportedPlatform,
+}
+
+/// Exceção lançada em falhas de verificação, download ou instalação de atualização.
+class AppUpdateException implements Exception {
+  const AppUpdateException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Informações da versão instalada do aplicativo.
+class AppVersionInfo {
+  const AppVersionInfo({
+    required this.versionName,
+    required this.versionCode,
+  });
+
+  final String versionName;
+  final int versionCode;
+}
+
+/// Metadados de uma release publicada no GitHub Releases.
+class ReleaseUpdateInfo {
+  const ReleaseUpdateInfo({
+    required this.tagName,
+    required this.version,
+    required this.title,
+    required this.notes,
+    required this.htmlUrl,
+    required this.apkDownloadUrl,
+    required this.apkFileName,
+    required this.apkSizeBytes,
+    this.publishedAt,
+  });
+
+  final String tagName;
+  final String version;
+  final String title;
+  final String notes;
+  final String htmlUrl;
+  final String? apkDownloadUrl;
+  final String? apkFileName;
+  final int? apkSizeBytes;
+  final DateTime? publishedAt;
+}
+
+/// Resultado da verificação de atualização comparando a versão local e a remota.
+class UpdateCheckResult {
+  const UpdateCheckResult({
+    required this.currentVersion,
+    this.latestRelease,
+    required this.hasUpdate,
+  });
+
+  final String currentVersion;
+  final ReleaseUpdateInfo? latestRelease;
+  final bool hasUpdate;
+}
+
+/// Abstração de plataforma para leitura de versão e instalação de APK no Android.
+abstract class AndroidUpdatePlatform {
+  bool get isAndroid;
+
+  Future<AppVersionInfo> getAppVersion();
+
+  Future<bool> canRequestPackageInstalls();
+
+  Future<void> openUnknownAppSourcesSettings();
+
+  Future<ApkInstallOutcome> installApk(String filePath);
+
+  Future<Directory> getUpdatesDirectory();
+}
+
+/// Implementação padrão via [MethodChannel] para Android.
+class MethodChannelAndroidUpdatePlatform implements AndroidUpdatePlatform {
+  const MethodChannelAndroidUpdatePlatform();
+
+  static const MethodChannel _channel = MethodChannel(
+    'com.megasena.mega_sena_conferencia/app_updater',
+  );
+
+  static const AppVersionInfo _fallbackVersion = AppVersionInfo(
+    versionName: '1.0.0',
+    versionCode: 1,
+  );
+
+  @override
+  bool get isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  @override
+  Future<AppVersionInfo> getAppVersion() async {
+    if (!isAndroid) {
+      return _fallbackVersion;
+    }
+    try {
+      final result = await _channel.invokeMapMethod<String, dynamic>(
+        'getAppVersion',
+      );
+      if (result == null) {
+        return _fallbackVersion;
+      }
+      final versionName = (result['versionName'] as String?)?.trim();
+      final rawCode = result['versionCode'];
+      final versionCode = switch (rawCode) {
+        int value => value,
+        num value => value.toInt(),
+        String value => int.tryParse(value) ?? 1,
+        _ => 1,
+      };
+      return AppVersionInfo(
+        versionName: (versionName == null || versionName.isEmpty)
+            ? _fallbackVersion.versionName
+            : versionName,
+        versionCode: versionCode,
+      );
+    } on MissingPluginException {
+      return _fallbackVersion;
+    } on PlatformException {
+      return _fallbackVersion;
+    }
+  }
+
+  @override
+  Future<bool> canRequestPackageInstalls() async {
+    if (!isAndroid) {
+      return false;
+    }
+    try {
+      final result = await _channel.invokeMethod<bool>(
+        'canRequestPackageInstalls',
+      );
+      return result ?? false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  @override
+  Future<void> openUnknownAppSourcesSettings() async {
+    if (!isAndroid) {
+      return;
+    }
+    try {
+      await _channel.invokeMethod<void>('openUnknownAppSourcesSettings');
+    } on MissingPluginException {
+      // Sem suporte nativo neste ambiente.
+    }
+  }
+
+  @override
+  Future<ApkInstallOutcome> installApk(String filePath) async {
+    if (!isAndroid) {
+      return ApkInstallOutcome.unsupportedPlatform;
+    }
+    try {
+      final outcome = await _channel.invokeMethod<String>(
+        'installApk',
+        {'filePath': filePath},
+      );
+      return switch (outcome) {
+        'started' => ApkInstallOutcome.started,
+        'permission_required' => ApkInstallOutcome.permissionRequired,
+        _ => ApkInstallOutcome.unsupportedPlatform,
+      };
+    } on MissingPluginException {
+      return ApkInstallOutcome.unsupportedPlatform;
+    }
+  }
+
+  @override
+  Future<Directory> getUpdatesDirectory() async {
+    final tempDir = await getTemporaryDirectory();
+    final updatesDir = Directory(
+      '${tempDir.path}${Platform.pathSeparator}updates',
+    );
+    if (!await updatesDir.exists()) {
+      await updatesDir.create(recursive: true);
+    }
+    return updatesDir;
+  }
+}
+
+/// Serviço para verificação, download e instalação de atualizações via GitHub Releases.
+class AppUpdateService {
+  AppUpdateService({
+    http.Client? client,
+    AndroidUpdatePlatform? platform,
+    this.repoOwner = 'reynegton',
+    this.repoName = 'numeros_mega_sena',
+  }) : _client = client ?? http.Client(),
+       _platform = platform ?? const MethodChannelAndroidUpdatePlatform();
+
+  final http.Client _client;
+  final AndroidUpdatePlatform _platform;
+  final String repoOwner;
+  final String repoName;
+
+  static const Duration _requestTimeout = Duration(seconds: 15);
+
+  bool get isAndroidInstallerSupported => _platform.isAndroid;
+
+  /// Compara duas versões semânticas (ignorando prefixo `v`/`V` e sufixos `-`/`+`).
+  ///
+  /// Retorna negativo se [a] < [b], zero se iguais e positivo se [a] > [b].
+  static int compareVersions(String a, String b) {
+    final partsA = _parseVersionSegments(a);
+    final partsB = _parseVersionSegments(b);
+    final maxLength = partsA.length > partsB.length
+        ? partsA.length
+        : partsB.length;
+
+    for (var i = 0; i < maxLength; i++) {
+      final segA = i < partsA.length ? partsA[i] : 0;
+      final segB = i < partsB.length ? partsB[i] : 0;
+      if (segA != segB) {
+        return segA.compareTo(segB);
+      }
+    }
+    return 0;
+  }
+
+  static List<int> _parseVersionSegments(String raw) {
+    final normalized = _normalizeVersion(raw);
+    if (normalized.isEmpty) {
+      return const [0];
+    }
+    return normalized
+        .split('.')
+        .map((segment) => int.tryParse(segment.trim()) ?? 0)
+        .toList();
+  }
+
+  static String _normalizeVersion(String raw) {
+    var value = raw.trim();
+    if (value.startsWith('v') || value.startsWith('V')) {
+      value = value.substring(1);
+    }
+    final plusIndex = value.indexOf('+');
+    if (plusIndex != -1) {
+      value = value.substring(0, plusIndex);
+    }
+    final dashIndex = value.indexOf('-');
+    if (dashIndex != -1) {
+      value = value.substring(0, dashIndex);
+    }
+    return value.trim();
+  }
+
+  Future<AppVersionInfo> getCurrentVersion() => _platform.getAppVersion();
+
+  Future<UpdateCheckResult> checkForUpdate() async {
+    final current = await getCurrentVersion();
+    final uri = Uri.https(
+      'api.github.com',
+      '/repos/$repoOwner/$repoName/releases/latest',
+    );
+
+    final http.Response response;
+    try {
+      response = await _client
+          .get(
+            uri,
+            headers: const {
+              'Accept': 'application/vnd.github+json',
+              'User-Agent': 'mega-sena-conferencia-app',
+            },
+          )
+          .timeout(_requestTimeout);
+    } on TimeoutException {
+      throw const AppUpdateException(
+        'Tempo esgotado ao verificar atualizações. Tente novamente.',
+      );
+    } catch (error) {
+      throw AppUpdateException(
+        'Erro de conexão ao verificar atualizações: $error',
+      );
+    }
+
+    if (response.statusCode == 404) {
+      return UpdateCheckResult(
+        currentVersion: current.versionName,
+        latestRelease: null,
+        hasUpdate: false,
+      );
+    }
+
+    if (response.statusCode != 200) {
+      throw AppUpdateException(
+        'Não foi possível verificar atualizações (HTTP ${response.statusCode}).',
+      );
+    }
+
+    final Map<String, dynamic> data;
+    try {
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('JSON raiz não é um objeto.');
+      }
+      data = decoded;
+    } catch (_) {
+      throw const AppUpdateException(
+        'Resposta inválida ao verificar atualizações.',
+      );
+    }
+
+    final tagName = (data['tag_name'] as String?)?.trim() ?? '';
+    if (tagName.isEmpty) {
+      throw const AppUpdateException(
+        'A release mais recente não possui uma tag de versão válida.',
+      );
+    }
+
+    final version = _normalizeVersion(tagName);
+    final title = (data['name'] as String?)?.trim();
+    final notes = (data['body'] as String?)?.trim() ?? '';
+    final htmlUrl = (data['html_url'] as String?)?.trim() ?? '';
+    final publishedAtRaw = (data['published_at'] as String?)?.trim();
+    final publishedAt =
+        publishedAtRaw == null ? null : DateTime.tryParse(publishedAtRaw);
+
+    final apkAsset = _pickApkAsset(data['assets']);
+    final release = ReleaseUpdateInfo(
+      tagName: tagName,
+      version: version,
+      title: (title == null || title.isEmpty) ? tagName : title,
+      notes: notes,
+      htmlUrl: htmlUrl,
+      apkDownloadUrl: apkAsset?.downloadUrl,
+      apkFileName: apkAsset?.name,
+      apkSizeBytes: apkAsset?.sizeBytes,
+      publishedAt: publishedAt,
+    );
+
+    final hasUpdate = compareVersions(release.version, current.versionName) > 0;
+    return UpdateCheckResult(
+      currentVersion: current.versionName,
+      latestRelease: release,
+      hasUpdate: hasUpdate,
+    );
+  }
+
+  _ApkAsset? _pickApkAsset(Object? rawAssets) {
+    if (rawAssets is! List) {
+      return null;
+    }
+
+    _ApkAsset? fallback;
+    for (final entry in rawAssets) {
+      if (entry is! Map) continue;
+      final name = (entry['name'] as String?)?.trim() ?? '';
+      final url = (entry['browser_download_url'] as String?)?.trim() ?? '';
+      if (name.isEmpty || url.isEmpty) continue;
+      if (!name.toLowerCase().endsWith('.apk')) continue;
+
+      final rawSize = entry['size'];
+      final sizeBytes = switch (rawSize) {
+        int value => value,
+        num value => value.toInt(),
+        _ => null,
+      };
+
+      final asset = _ApkAsset(
+        name: name,
+        downloadUrl: url,
+        sizeBytes: sizeBytes,
+      );
+      if (name.toLowerCase().contains('release')) {
+        return asset;
+      }
+      fallback ??= asset;
+    }
+    return fallback;
+  }
+
+  Future<File> downloadApk(
+    ReleaseUpdateInfo release, {
+    void Function(double? progress, int receivedBytes, int? totalBytes)?
+    onProgress,
+  }) async {
+    final downloadUrl = release.apkDownloadUrl?.trim() ?? '';
+    if (downloadUrl.isEmpty || !downloadUrl.startsWith('https://')) {
+      throw const AppUpdateException(
+        'URL de download do APK inválida ou indisponível.',
+      );
+    }
+
+    final uri = Uri.tryParse(downloadUrl);
+    if (uri == null || !uri.hasAuthority) {
+      throw const AppUpdateException('URL de download do APK malformada.');
+    }
+
+    final updatesDir = await _platform.getUpdatesDirectory();
+    if (!await updatesDir.exists()) {
+      await updatesDir.create(recursive: true);
+    }
+
+    await for (final entity in updatesDir.list()) {
+      if (entity is File && entity.path.toLowerCase().endsWith('.apk')) {
+        try {
+          await entity.delete();
+        } catch (_) {
+          // Ignora falha ao limpar APK antigo.
+        }
+      }
+    }
+
+    final safeVersion = release.version.replaceAll(
+      RegExp(r'[^a-zA-Z0-9._-]'),
+      '_',
+    );
+    final targetFile = File(
+      '${updatesDir.path}${Platform.pathSeparator}mega-sena-update-$safeVersion.apk',
+    );
+
+    IOSink? sink;
+    try {
+      final request = http.Request('GET', uri)
+        ..headers['User-Agent'] = 'mega-sena-conferencia-app';
+      final response = await _client.send(request).timeout(_requestTimeout);
+
+      if (response.statusCode != 200) {
+        throw AppUpdateException(
+          'Falha ao baixar o APK (HTTP ${response.statusCode}).',
+        );
+      }
+
+      final totalBytes =
+          response.contentLength != null && response.contentLength! > 0
+          ? response.contentLength
+          : release.apkSizeBytes;
+      var receivedBytes = 0;
+
+      sink = targetFile.openWrite();
+      await for (final chunk in response.stream) {
+        sink.add(chunk);
+        receivedBytes += chunk.length;
+        final progress = (totalBytes != null && totalBytes > 0)
+            ? (receivedBytes / totalBytes).clamp(0.0, 1.0)
+            : null;
+        onProgress?.call(progress, receivedBytes, totalBytes);
+      }
+      await sink.flush();
+      await sink.close();
+      sink = null;
+      return targetFile;
+    } on AppUpdateException {
+      await _cleanupPartialDownload(sink, targetFile);
+      rethrow;
+    } on TimeoutException {
+      await _cleanupPartialDownload(sink, targetFile);
+      throw const AppUpdateException(
+        'Tempo esgotado ao baixar o arquivo de atualização.',
+      );
+    } catch (error) {
+      await _cleanupPartialDownload(sink, targetFile);
+      throw AppUpdateException(
+        'Erro ao baixar o arquivo de atualização: $error',
+      );
+    }
+  }
+
+  Future<void> _cleanupPartialDownload(IOSink? sink, File file) async {
+    try {
+      await sink?.close();
+    } catch (_) {
+      // Ignora erro ao fechar stream com falha.
+    }
+    try {
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (_) {
+      // Ignora erro ao remover arquivo parcial.
+    }
+  }
+
+  Future<ApkInstallOutcome> installApk(String filePath) {
+    return _platform.installApk(filePath);
+  }
+
+  Future<void> openUnknownAppSourcesSettings() {
+    return _platform.openUnknownAppSourcesSettings();
+  }
+}
+
+class _ApkAsset {
+  const _ApkAsset({
+    required this.name,
+    required this.downloadUrl,
+    required this.sizeBytes,
+  });
+
+  final String name;
+  final String downloadUrl;
+  final int? sizeBytes;
+}

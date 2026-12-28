@@ -1,0 +1,274 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:mega_sena_conferencia/data/services/app_update_service.dart';
+
+class _FakeAndroidUpdatePlatform implements AndroidUpdatePlatform {
+  _FakeAndroidUpdatePlatform({required this.updatesDir});
+
+  final AppVersionInfo version = const AppVersionInfo(
+    versionName: '1.0.0',
+    versionCode: 1,
+  );
+  final Directory updatesDir;
+  ApkInstallOutcome installOutcome = ApkInstallOutcome.started;
+  bool canInstall = true;
+  int openSettingsCalls = 0;
+  final List<String> installedPaths = [];
+
+  @override
+  bool get isAndroid => true;
+
+  @override
+  Future<AppVersionInfo> getAppVersion() async => version;
+
+  @override
+  Future<bool> canRequestPackageInstalls() async => canInstall;
+
+  @override
+  Future<void> openUnknownAppSourcesSettings() async {
+    openSettingsCalls++;
+  }
+
+  @override
+  Future<ApkInstallOutcome> installApk(String filePath) async {
+    installedPaths.add(filePath);
+    return installOutcome;
+  }
+
+  @override
+  Future<Directory> getUpdatesDirectory() async {
+    if (!await updatesDir.exists()) {
+      await updatesDir.create(recursive: true);
+    }
+    return updatesDir;
+  }
+}
+
+void main() {
+  late Directory tempDir;
+  late _FakeAndroidUpdatePlatform platform;
+
+  setUp(() async {
+    tempDir = await Directory.systemTemp.createTemp('app_update_test_');
+    platform = _FakeAndroidUpdatePlatform(updatesDir: tempDir);
+  });
+
+  tearDown(() async {
+    if (await tempDir.exists()) {
+      await tempDir.delete(recursive: true);
+    }
+  });
+
+  group('AppUpdateService.compareVersions', () {
+    test('compara versões semânticas corretamente', () {
+      expect(AppUpdateService.compareVersions('1.0.0', 'v1.1.0'), isNegative);
+      expect(AppUpdateService.compareVersions('1.2.0+5', '1.2.0'), 0);
+      expect(AppUpdateService.compareVersions('2.0.0', '1.9.9'), isPositive);
+      expect(AppUpdateService.compareVersions('1.0', '1.0.0'), 0);
+      expect(AppUpdateService.compareVersions('v1.2.3-beta.1', '1.2.3'), 0);
+    });
+  });
+
+  group('AppUpdateService.checkForUpdate', () {
+    test('identifica atualização disponível e prefere APK release', () async {
+      final client = MockClient((request) async {
+        expect(
+          request.url.toString(),
+          'https://api.github.com/repos/reynegton/numeros_mega_sena/releases/latest',
+        );
+        expect(request.headers['Accept'], 'application/vnd.github+json');
+        expect(request.headers['User-Agent'], 'mega-sena-conferencia-app');
+        return http.Response(
+          jsonEncode({
+            'tag_name': 'v1.2.0',
+            'name': 'Mega-Sena v1.2.0',
+            'body': 'Correções e melhorias.',
+            'html_url': 'https://github.com/reynegton/numeros_mega_sena/releases/tag/v1.2.0',
+            'published_at': '2026-12-28T12:00:00Z',
+            'assets': [
+              {
+                'name': 'mega-sena-debug.apk',
+                'browser_download_url':
+                    'https://example.com/mega-sena-debug.apk',
+                'size': 1024,
+              },
+              {
+                'name': 'mega-sena-release.apk',
+                'browser_download_url':
+                    'https://example.com/mega-sena-release.apk',
+                'size': 2048,
+              },
+            ],
+          }),
+          200,
+          headers: const {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+
+      final service = AppUpdateService(client: client, platform: platform);
+      final result = await service.checkForUpdate();
+
+      expect(result.currentVersion, '1.0.0');
+      expect(result.hasUpdate, isTrue);
+      expect(result.latestRelease, isNotNull);
+      expect(result.latestRelease!.version, '1.2.0');
+      expect(result.latestRelease!.apkFileName, 'mega-sena-release.apk');
+      expect(
+        result.latestRelease!.apkDownloadUrl,
+        'https://example.com/mega-sena-release.apk',
+      );
+      expect(result.latestRelease!.apkSizeBytes, 2048);
+    });
+
+    test('retorna hasUpdate falso quando app já está atualizado', () async {
+      final client = MockClient((_) async {
+        return http.Response(
+          jsonEncode({
+            'tag_name': 'v1.0.0',
+            'name': 'v1.0.0',
+            'body': 'Versão atual.',
+            'html_url': 'https://github.com/reynegton/numeros_mega_sena/releases/tag/v1.0.0',
+            'assets': [],
+          }),
+          200,
+          headers: const {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+
+      final service = AppUpdateService(client: client, platform: platform);
+      final result = await service.checkForUpdate();
+
+      expect(result.hasUpdate, isFalse);
+      expect(result.latestRelease, isNotNull);
+      expect(result.latestRelease!.version, '1.0.0');
+      expect(result.latestRelease!.apkDownloadUrl, isNull);
+    });
+
+    test('retorna sem atualização em HTTP 404', () async {
+      final client = MockClient((_) async => http.Response('Not Found', 404));
+      final service = AppUpdateService(client: client, platform: platform);
+
+      final result = await service.checkForUpdate();
+
+      expect(result.currentVersion, '1.0.0');
+      expect(result.latestRelease, isNull);
+      expect(result.hasUpdate, isFalse);
+    });
+
+    test('lança AppUpdateException em HTTP 500', () async {
+      final client = MockClient(
+        (_) async => http.Response('Internal Server Error', 500),
+      );
+      final service = AppUpdateService(client: client, platform: platform);
+
+      await expectLater(
+        service.checkForUpdate(),
+        throwsA(isA<AppUpdateException>()),
+      );
+    });
+  });
+
+  group('AppUpdateService.downloadApk e installApk', () {
+    test('baixa em streaming, reporta progresso e remove APKs antigos', () async {
+      final oldApk = File('${tempDir.path}${Platform.pathSeparator}old.apk');
+      await oldApk.writeAsString('old-apk-bytes');
+      expect(await oldApk.exists(), isTrue);
+
+      final chunk1 = List<int>.filled(64, 1);
+      final chunk2 = List<int>.filled(64, 2);
+      final totalBytes = chunk1.length + chunk2.length;
+
+      final client = MockClient.streaming((request, _) async {
+        expect(request.headers['User-Agent'], 'mega-sena-conferencia-app');
+        return http.StreamedResponse(
+          Stream.fromIterable([chunk1, chunk2]),
+          200,
+          contentLength: totalBytes,
+        );
+      });
+
+      final service = AppUpdateService(client: client, platform: platform);
+      final release = ReleaseUpdateInfo(
+        tagName: 'v1.1.0',
+        version: '1.1.0',
+        title: 'v1.1.0',
+        notes: 'Notas',
+        htmlUrl: 'https://github.com/example/release',
+        apkDownloadUrl: 'https://example.com/app-release.apk',
+        apkFileName: 'app-release.apk',
+        apkSizeBytes: totalBytes,
+      );
+
+      final progressEvents = <double?>[];
+      final file = await service.downloadApk(
+        release,
+        onProgress: (progress, received, total) {
+          progressEvents.add(progress);
+        },
+      );
+
+      expect(await oldApk.exists(), isFalse);
+      expect(await file.exists(), isTrue);
+      expect(await file.length(), totalBytes);
+      expect(progressEvents, isNotEmpty);
+      expect(progressEvents.first, closeTo(0.5, 0.01));
+      expect(progressEvents.last, closeTo(1.0, 0.01));
+    });
+
+    test('remove arquivo parcial quando o stream falha', () async {
+      final client = MockClient.streaming((_, _) async {
+        final stream = () async* {
+          yield List<int>.filled(32, 9);
+          throw const SocketException('Conexão perdida');
+        }();
+        return http.StreamedResponse(stream, 200, contentLength: 100);
+      });
+
+      final service = AppUpdateService(client: client, platform: platform);
+      final release = ReleaseUpdateInfo(
+        tagName: 'v1.1.0',
+        version: '1.1.0',
+        title: 'v1.1.0',
+        notes: 'Notas',
+        htmlUrl: 'https://github.com/example/release',
+        apkDownloadUrl: 'https://example.com/app-release.apk',
+        apkFileName: 'app-release.apk',
+        apkSizeBytes: 100,
+      );
+
+      await expectLater(
+        service.downloadApk(release),
+        throwsA(isA<AppUpdateException>()),
+      );
+
+      final targetFile = File(
+        '${tempDir.path}${Platform.pathSeparator}mega-sena-update-1.1.0.apk',
+      );
+      expect(await targetFile.exists(), isFalse);
+    });
+
+    test('retorna outcomes started e permissionRequired do platform fake', () async {
+      final service = AppUpdateService(
+        client: MockClient((_) async => http.Response('', 200)),
+        platform: platform,
+      );
+
+      platform.installOutcome = ApkInstallOutcome.permissionRequired;
+      expect(
+        await service.installApk('/tmp/fake.apk'),
+        ApkInstallOutcome.permissionRequired,
+      );
+
+      platform.installOutcome = ApkInstallOutcome.started;
+      expect(
+        await service.installApk('/tmp/fake.apk'),
+        ApkInstallOutcome.started,
+      );
+      expect(platform.installedPaths, ['/tmp/fake.apk', '/tmp/fake.apk']);
+    });
+  });
+}

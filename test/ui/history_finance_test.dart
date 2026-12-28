@@ -1,11 +1,17 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mega_sena_conferencia/data/database/app_database.dart';
 import 'package:mega_sena_conferencia/data/repositories/draw_repository.dart';
 import 'package:mega_sena_conferencia/data/repositories/favorite_game_repository.dart';
 import 'package:mega_sena_conferencia/data/repositories/settings_repository.dart';
 import 'package:mega_sena_conferencia/data/repositories/ticket_repository.dart';
+import 'package:mega_sena_conferencia/data/services/app_update_service.dart';
 import 'package:mega_sena_conferencia/data/services/backup_service.dart';
 import 'package:mega_sena_conferencia/data/services/lottery_api_service.dart';
 import 'package:mega_sena_conferencia/domain/models/draw_result.dart';
@@ -46,6 +52,75 @@ class _FakeLotteryApiService extends LotteryApiService {
   @override
   Future<List<DrawResult>> fetchFullCompactHistory() async {
     return compactHistory;
+  }
+}
+
+class _FakeAndroidUpdatePlatform implements AndroidUpdatePlatform {
+  _FakeAndroidUpdatePlatform({
+    required this.updatesDir,
+    this.installOutcome = ApkInstallOutcome.permissionRequired,
+  });
+
+  final Directory updatesDir;
+  ApkInstallOutcome installOutcome;
+  int openSettingsCalls = 0;
+
+  @override
+  bool get isAndroid => true;
+
+  @override
+  Future<AppVersionInfo> getAppVersion() async {
+    return const AppVersionInfo(versionName: '1.0.0', versionCode: 1);
+  }
+
+  @override
+  Future<bool> canRequestPackageInstalls() async =>
+      installOutcome == ApkInstallOutcome.started;
+
+  @override
+  Future<void> openUnknownAppSourcesSettings() async {
+    openSettingsCalls++;
+  }
+
+  @override
+  Future<ApkInstallOutcome> installApk(String filePath) async {
+    return installOutcome;
+  }
+
+  @override
+  Future<Directory> getUpdatesDirectory() async {
+    if (!await updatesDir.exists()) {
+      await updatesDir.create(recursive: true);
+    }
+    return updatesDir;
+  }
+}
+
+class _FakeNonAndroidUpdatePlatform implements AndroidUpdatePlatform {
+  const _FakeNonAndroidUpdatePlatform();
+
+  @override
+  bool get isAndroid => false;
+
+  @override
+  Future<AppVersionInfo> getAppVersion() async {
+    return const AppVersionInfo(versionName: '1.0.0', versionCode: 1);
+  }
+
+  @override
+  Future<bool> canRequestPackageInstalls() async => false;
+
+  @override
+  Future<void> openUnknownAppSourcesSettings() async {}
+
+  @override
+  Future<ApkInstallOutcome> installApk(String filePath) async {
+    return ApkInstallOutcome.unsupportedPlatform;
+  }
+
+  @override
+  Future<Directory> getUpdatesDirectory() async {
+    throw UnsupportedError('Não disponível fora do Android.');
   }
 }
 
@@ -268,6 +343,9 @@ void main() {
           drawRepository: drawRepository,
           favoriteGameRepository: favoriteRepository,
           settingsRepository: settingsRepository,
+          appUpdateService: AppUpdateService(
+            platform: const _FakeNonAndroidUpdatePlatform(),
+          ),
         );
         addTearDown(viewModel.dispose);
 
@@ -287,6 +365,7 @@ void main() {
           find.textContaining('aguardando rateio oficial'),
           findsOneWidget,
         );
+        expect(find.text('Atualizações do aplicativo'), findsNothing);
 
         // Filtro Avulso
         viewModel.setFilter(TicketModalityFilter.single);
@@ -383,5 +462,121 @@ void main() {
       expect(csv, contains('restored-t1'));
       expect(csv, contains('Bilhete Restaurado'));
     });
+
+    testWidgets(
+      'fluxo de atualização in-app em 400x800 sem overflow',
+      (tester) async {
+        tester.view.physicalSize = const Size(400, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final tempDir = await tester.runAsync(
+          () => Directory.systemTemp.createTemp('finance_update_test_'),
+        );
+        addTearDown(() async {
+          if (tempDir != null && await tempDir.exists()) {
+            await tempDir.delete(recursive: true);
+          }
+        });
+
+        final fakePlatform = _FakeAndroidUpdatePlatform(
+          updatesDir: tempDir!,
+          installOutcome: ApkInstallOutcome.permissionRequired,
+        );
+
+        final mockClient = MockClient.streaming((request, _) async {
+          if (request.url.host == 'api.github.com') {
+            final body = utf8.encode(
+              jsonEncode({
+                'tag_name': 'v1.1.0',
+                'name': 'v1.1.0',
+                'body': 'Melhorias de desempenho e correções.',
+                'html_url':
+                    'https://github.com/reynegton/numeros_mega_sena/releases/tag/v1.1.0',
+                'assets': [
+                  {
+                    'name': 'mega-sena-release.apk',
+                    'browser_download_url':
+                        'https://example.com/mega-sena-release.apk',
+                    'size': 32,
+                  },
+                ],
+              }),
+            );
+            return http.StreamedResponse(
+              Stream.value(body),
+              200,
+              contentLength: body.length,
+            );
+          }
+
+          final apkBytes = List<int>.filled(32, 7);
+          return http.StreamedResponse(
+            Stream.value(apkBytes),
+            200,
+            contentLength: apkBytes.length,
+          );
+        });
+
+        final updateService = AppUpdateService(
+          client: mockClient,
+          platform: fakePlatform,
+        );
+
+        final viewModel = FinanceSettingsViewModel(
+          ticketRepository: ticketRepository,
+          drawRepository: drawRepository,
+          favoriteGameRepository: favoriteRepository,
+          settingsRepository: settingsRepository,
+          appUpdateService: updateService,
+        );
+        addTearDown(viewModel.dispose);
+
+        await tester.pumpWidget(
+          wrapView(FinanceSettingsView(viewModel: viewModel)),
+        );
+        await tester.pumpAndSettle();
+
+        // 1. Verificar atualizações
+        final checkButton = find.text('Verificar atualizações');
+        await tester.ensureVisible(checkButton);
+        await tester.pumpAndSettle();
+        await tester.tap(checkButton);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Nova versão disponível: v1.1.0'), findsOneWidget);
+        expect(
+          find.text('Melhorias de desempenho e correções.'),
+          findsOneWidget,
+        );
+
+        // 2. Baixar e instalar quando permissão é necessária
+        final downloadButton = find.text('Baixar e instalar atualização');
+        await tester.ensureVisible(downloadButton);
+        await tester.pumpAndSettle();
+        await tester.runAsync(() => viewModel.downloadAndInstallUpdate());
+        await tester.pumpAndSettle();
+
+        expect(find.text('Abrir permissões do Android'), findsOneWidget);
+        expect(find.text('Instalar APK baixado'), findsOneWidget);
+
+        // 3. Reinstalar após permissão concedida
+        fakePlatform.installOutcome = ApkInstallOutcome.started;
+        final retryButton = find.text('Instalar APK baixado');
+        await tester.ensureVisible(retryButton);
+        await tester.pumpAndSettle();
+        await tester.tap(retryButton);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Abrir permissões do Android'), findsNothing);
+        expect(
+          find.textContaining('Instalador do Android aberto'),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }
