@@ -1,0 +1,22 @@
+{
+  "name": "Mega-Sena Conferência (Flutter Dev Container)",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": "."
+  },
+  "remoteUser": "dev",
+  "workspaceFolder": "/workspace",
+  "mounts": [
+    "source=megasena-pub-cache,target=/home/dev/.pub-cache,type=volume",
+    "source=megasena-gradle-cache,target=/home/dev/.gradle,type=volume"
+  ],
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "Dart-Code.dart-code",
+        "Dart-Code.flutter"
+      ]
+    }
+  },
+  "postCreateCommand": "git config --global --add safe.directory /workspace && if [ -f pubspec.yaml ]; then flutter pub get; fi"
+}
