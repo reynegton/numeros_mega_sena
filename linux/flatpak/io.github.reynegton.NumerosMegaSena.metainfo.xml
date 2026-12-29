@@ -38,6 +38,11 @@
     <color type="primary" scheme_preference="dark">#136B44</color>
   </branding>
   <releases>
+    <release version="1.1.0" date="2026-12-29">
+      <description>
+        <p>Refatoração arquitetural completa (camadas isoladas, stream compartilhado de sorteios, ciclo de vida HTTP e ViewModels especializados) e novo Design System com superfícies neutras em temas claro/escuro, volante em grade real 10x6/6x10 e telas redesenhadas.</p>
+      </description>
+    </release>
     <release version="1.0.0" date="2026-12-28">
       <description>
         <p>Versão inicial com cadastro de bilhetes (avulso, Teimosinha e Bolão), conferência automática e manual provisória, histórico completo, balanço financeiro e backup JSON/CSV.</p>
