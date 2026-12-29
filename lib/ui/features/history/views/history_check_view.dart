@@ -1,11 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../domain/use_cases/historical_check_use_case.dart';
-import '../../../core/formatters/brl_formatter.dart';
-import '../../../core/widgets/number_ball.dart';
 import '../../../core/widgets/volante_grid.dart';
 import '../view_models/history_check_view_model.dart';
+import 'widgets/cache_header_card.dart';
+import 'widgets/history_feedback_banner.dart';
+import 'widgets/report_summary_card.dart';
+import 'widgets/winning_match_card.dart';
 
 /// Tela de conferência histórica offline de uma aposta contra todos os sorteios em cache.
 class HistoryCheckView extends StatefulWidget {
@@ -83,14 +84,14 @@ class _HistoryCheckViewState extends State<HistoryCheckView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _CacheHeaderCard(
+                  CacheHeaderCard(
                     historyCount: viewModel.historyCount,
                     isSyncing: viewModel.isSyncingHistory,
                     onSync: viewModel.syncFullHistory,
                   ),
                   if (viewModel.errorMessage != null) ...[
                     const SizedBox(height: 12),
-                    _FeedbackBanner(
+                    HistoryFeedbackBanner(
                       message: viewModel.errorMessage!,
                       icon: Icons.error_outline,
                       backgroundColor: colorScheme.errorContainer,
@@ -100,7 +101,7 @@ class _HistoryCheckViewState extends State<HistoryCheckView> {
                   ],
                   if (viewModel.statusMessage != null) ...[
                     const SizedBox(height: 12),
-                    _FeedbackBanner(
+                    HistoryFeedbackBanner(
                       message: viewModel.statusMessage!,
                       icon: Icons.check_circle_outline,
                       backgroundColor: colorScheme.primaryContainer,
@@ -177,7 +178,7 @@ class _HistoryCheckViewState extends State<HistoryCheckView> {
                   ),
                   if (report != null) ...[
                     const SizedBox(height: 16),
-                    _ReportSummaryCard(report: report),
+                    ReportSummaryCard(report: report),
                     const SizedBox(height: 16),
                     if (report.winningMatches.isEmpty)
                       Card(
@@ -214,7 +215,7 @@ class _HistoryCheckViewState extends State<HistoryCheckView> {
                           ),
                           const SizedBox(height: 8),
                           for (final match in report.winningMatches) ...[
-                            _WinningMatchCard(
+                            WinningMatchCard(
                               match: match,
                               isLoadingPrize:
                                   viewModel.loadingContestNumber ==
@@ -241,386 +242,5 @@ class _HistoryCheckViewState extends State<HistoryCheckView> {
   static bool _setsEqual(Set<int> a, Set<int> b) {
     if (a.length != b.length) return false;
     return a.containsAll(b);
-  }
-}
-
-class _CacheHeaderCard extends StatelessWidget {
-  const _CacheHeaderCard({
-    required this.historyCount,
-    required this.isSyncing,
-    required this.onSync,
-  });
-
-  final int historyCount;
-  final bool isSyncing;
-  final VoidCallback onSync;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.storage_outlined, color: colorScheme.primary),
-                const SizedBox(width: 12),
-                Flexible(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Cache histórico local',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      Text(
-                        '$historyCount concurso(s) disponíveis offline',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            FilledButton.tonalIcon(
-              onPressed: isSyncing ? null : onSync,
-              icon: isSyncing
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.sync),
-              label: Text(
-                isSyncing
-                    ? 'Sincronizando...'
-                    : 'Sincronizar histórico completo',
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ReportSummaryCard extends StatelessWidget {
-  const _ReportSummaryCard({required this.report});
-
-  final HistoricalCheckReport report;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Resumo da conferência',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                _SummaryStatTile(
-                  label: 'Concursos verificados',
-                  value: report.totalDrawsChecked.toString(),
-                ),
-                _SummaryStatTile(
-                  label: 'Senas',
-                  value: report.totalSenaDraws.toString(),
-                ),
-                _SummaryStatTile(
-                  label: 'Quinas',
-                  value: report.totalQuinaDraws.toString(),
-                ),
-                _SummaryStatTile(
-                  label: 'Quadras',
-                  value: report.totalQuadraDraws.toString(),
-                ),
-                _SummaryStatTile(
-                  label: 'Melhor acerto',
-                  value: '${report.bestHitCount} pts',
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SummaryStatTile extends StatelessWidget {
-  const _SummaryStatTile({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return Container(
-      constraints: const BoxConstraints(minWidth: 132),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colorScheme.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _WinningMatchCard extends StatelessWidget {
-  const _WinningMatchCard({
-    required this.match,
-    required this.isLoadingPrize,
-    required this.onFetchPrize,
-  });
-
-  final HistoricalMatch match;
-  final bool isLoadingPrize;
-  final VoidCallback onFetchPrize;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final draw = match.draw;
-    final breakdown = match.prizeBreakdown;
-    final matchedSet = match.matchedNumbers.toSet();
-    final tierLabel = switch (match.hitCount) {
-      6 => 'Sena',
-      5 => 'Quina',
-      _ => 'Quadra',
-    };
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      'Concurso ${draw.contestNumber}',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      BrlFormatter.formatDate(draw.drawDate),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    '$tierLabel (${match.hitCount} acertos)',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: colorScheme.onPrimaryContainer,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final number in draw.numbers)
-                  NumberBall(
-                    number: number,
-                    state: matchedSet.contains(number)
-                        ? BallState.matched
-                        : BallState.drawn,
-                    size: 34,
-                  ),
-              ],
-            ),
-            if (breakdown.senaAccumulatedWarning) ...[
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: colorScheme.tertiaryContainer,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.warning_amber_rounded,
-                      size: 18,
-                      color: colorScheme.onTertiaryContainer,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Sena acumulada neste concurso (rateio da Sena zerado / 0 ganhadores oficiais).',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onTertiaryContainer,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 12,
-              runSpacing: 8,
-              children: [
-                if (draw.hasPrizeBreakdown && breakdown.grossPrize != null)
-                  Text(
-                    'Prêmio estimado: ${BrlFormatter.formatCurrency(breakdown.grossPrize!)}',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: colorScheme.primary,
-                    ),
-                  )
-                else
-                  Text(
-                    'Rateio oficial não carregado no cache local.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                if (!draw.hasPrizeBreakdown)
-                  OutlinedButton.icon(
-                    onPressed: isLoadingPrize ? null : onFetchPrize,
-                    icon: isLoadingPrize
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.download_outlined, size: 18),
-                    label: const Text('Consultar rateio'),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FeedbackBanner extends StatelessWidget {
-  const _FeedbackBanner({
-    required this.message,
-    required this.icon,
-    required this.backgroundColor,
-    required this.foregroundColor,
-    required this.onDismiss,
-  });
-
-  final String message;
-  final IconData icon;
-  final Color backgroundColor;
-  final Color foregroundColor;
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: foregroundColor, size: 20),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(color: foregroundColor),
-            ),
-          ),
-          IconButton(
-            onPressed: onDismiss,
-            icon: Icon(Icons.close, color: foregroundColor, size: 18),
-            visualDensity: VisualDensity.compact,
-          ),
-        ],
-      ),
-    );
   }
 }

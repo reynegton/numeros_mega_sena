@@ -8,10 +8,12 @@ import '../../features/draws/view_models/draws_view_model.dart';
 import '../../features/draws/views/draws_view.dart';
 import '../../features/favorites/view_models/favorites_view_model.dart';
 import '../../features/favorites/views/favorites_view.dart';
-import '../../features/finance/view_models/finance_settings_view_model.dart';
+import '../../features/finance/view_models/finance_view_model.dart';
 import '../../features/finance/views/finance_settings_view.dart';
 import '../../features/history/view_models/history_check_view_model.dart';
 import '../../features/history/views/history_check_view.dart';
+import '../../features/settings/view_models/app_update_view_model.dart';
+import '../../features/settings/view_models/settings_view_model.dart';
 import '../../features/tickets/view_models/tickets_view_model.dart';
 import '../../features/tickets/views/tickets_view.dart';
 
@@ -133,7 +135,9 @@ GoRouter createAppRouter({String initialLocation = '/'}) {
               GoRoute(
                 path: '/financeiro',
                 builder: (context, state) => FinanceSettingsView(
-                  viewModel: context.read<FinanceSettingsViewModel>(),
+                  financeViewModel: context.read<FinanceViewModel>(),
+                  settingsViewModel: context.read<SettingsViewModel>(),
+                  appUpdateViewModel: context.read<AppUpdateViewModel>(),
                 ),
               ),
             ],

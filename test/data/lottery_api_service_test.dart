@@ -11,6 +11,21 @@ import 'package:mega_sena_conferencia/data/services/lottery_api_service.dart';
 import 'package:mega_sena_conferencia/data/services/resultado_mega_provider.dart';
 import 'package:mega_sena_conferencia/domain/models/draw_result.dart';
 
+class _SpyHttpClient extends http.BaseClient {
+  int closeCount = 0;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    throw UnimplementedError();
+  }
+
+  @override
+  void close() {
+    closeCount++;
+    super.close();
+  }
+}
+
 Map<String, dynamic> _sampleCaixaPayload({int numero = 2850}) => {
   'numero': numero,
   'dataApuracao': '10/04/2025',
@@ -377,6 +392,70 @@ void main() {
       expect(parseIsoDate('1996-03-11'), DateTime(1996, 3, 11));
       expect(parseIsoDate('2025-02-30'), isNull);
       expect(parseIsoDate(null), isNull);
+    });
+  });
+
+  group('LotteryApiService.close', () {
+    test('não fecha o client externo quando injetado', () {
+      final spyClient = _SpyHttpClient();
+      final service = LotteryApiService(client: spyClient);
+
+      service.close();
+      service.close();
+
+      expect(spyClient.closeCount, 0);
+    });
+
+    test('cria exatamente 1 client interno e o fecha ao chamar close()', () {
+      var createdClients = 0;
+      late _SpyHttpClient spyClient;
+
+      final service = http.runWithClient(
+        () => LotteryApiService(),
+        () {
+          createdClients++;
+          spyClient = _SpyHttpClient();
+          return spyClient;
+        },
+      );
+
+      expect(createdClients, 1);
+      expect(spyClient.closeCount, 0);
+
+      service.close();
+      expect(spyClient.closeCount, 1);
+
+      expect(() => service.close(), returnsNormally);
+    });
+
+    test('não cria client interno quando todos os provedores são customizados', () {
+      final externalClient = _SpyHttpClient();
+      final customProvider = CaixaApiProvider(client: externalClient);
+      final customCompact = ResultadoMegaProvider(client: externalClient);
+
+      var createdClients = 0;
+      final service = http.runWithClient(
+        () => LotteryApiService(
+          latestProviders: [customProvider],
+          contestProviders: [customProvider],
+          compactHistoryProvider: customCompact,
+        ),
+        () {
+          createdClients++;
+          return _SpyHttpClient();
+        },
+      );
+
+      expect(createdClients, 0);
+      expect(() => service.close(), returnsNormally);
+      expect(externalClient.closeCount, 0);
+    });
+
+    test('fecha o client interno real sem erro e com segurança quando chamado repetidas vezes', () {
+      final service = LotteryApiService();
+
+      expect(() => service.close(), returnsNormally);
+      expect(() => service.close(), returnsNormally);
     });
   });
 }

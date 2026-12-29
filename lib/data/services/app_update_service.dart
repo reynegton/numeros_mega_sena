@@ -205,9 +205,11 @@ class AppUpdateService {
     AndroidUpdatePlatform? platform,
     this.repoOwner = 'reynegton',
     this.repoName = 'numeros_mega_sena',
-  }) : _client = client ?? http.Client(),
+  }) : _ownsClient = client == null,
+       _client = client ?? http.Client(),
        _platform = platform ?? const MethodChannelAndroidUpdatePlatform();
 
+  final bool _ownsClient;
   final http.Client _client;
   final AndroidUpdatePlatform _platform;
   final String repoOwner;
@@ -498,6 +500,13 @@ class AppUpdateService {
 
   Future<void> openUnknownAppSourcesSettings() {
     return _platform.openUnknownAppSourcesSettings();
+  }
+
+  /// Fecha o cliente HTTP interno, caso tenha sido criado por esta instância.
+  void close() {
+    if (_ownsClient) {
+      _client.close();
+    }
   }
 }
 

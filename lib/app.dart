@@ -11,12 +11,15 @@ import 'data/services/app_update_service.dart';
 import 'data/services/backup_service.dart';
 import 'data/services/lottery_api_service.dart';
 import 'ui/core/navigation/app_router.dart';
+import 'ui/core/services/file_picker_service.dart';
 import 'ui/core/theme/app_theme.dart';
 import 'ui/features/dashboard/view_models/dashboard_view_model.dart';
 import 'ui/features/draws/view_models/draws_view_model.dart';
 import 'ui/features/favorites/view_models/favorites_view_model.dart';
-import 'ui/features/finance/view_models/finance_settings_view_model.dart';
+import 'ui/features/finance/view_models/finance_view_model.dart';
 import 'ui/features/history/view_models/history_check_view_model.dart';
+import 'ui/features/settings/view_models/app_update_view_model.dart';
+import 'ui/features/settings/view_models/settings_view_model.dart';
 import 'ui/features/tickets/view_models/tickets_view_model.dart';
 
 /// Widget raiz do aplicativo Mega-Sena Conferência.
@@ -27,12 +30,14 @@ class MegaSenaApp extends StatefulWidget {
     this.apiService,
     this.backupService,
     this.appUpdateService,
+    this.filePickerService,
   });
 
   final AppDatabase? database;
   final LotteryApiService? apiService;
   final BackupService? backupService;
   final AppUpdateService? appUpdateService;
+  final FilePickerService? filePickerService;
 
   @override
   State<MegaSenaApp> createState() => _MegaSenaAppState();
@@ -41,9 +46,12 @@ class MegaSenaApp extends StatefulWidget {
 class _MegaSenaAppState extends State<MegaSenaApp> {
   AppDatabase? _ownedDatabase;
   late final AppDatabase _database;
+  LotteryApiService? _ownedApiService;
   late final LotteryApiService _apiService;
   late final BackupService _backupService;
+  AppUpdateService? _ownedAppUpdateService;
   late final AppUpdateService _appUpdateService;
+  late final FilePickerService _filePickerService;
   late final DrawRepository _drawRepository;
   late final TicketRepository _ticketRepository;
   late final FavoriteGameRepository _favoriteGameRepository;
@@ -61,9 +69,22 @@ class _MegaSenaAppState extends State<MegaSenaApp> {
       _database = widget.database!;
     }
 
-    _apiService = widget.apiService ?? LotteryApiService();
+    if (widget.apiService == null) {
+      _ownedApiService = LotteryApiService();
+      _apiService = _ownedApiService!;
+    } else {
+      _apiService = widget.apiService!;
+    }
+
     _backupService = widget.backupService ?? const BackupService();
-    _appUpdateService = widget.appUpdateService ?? AppUpdateService();
+    _filePickerService = widget.filePickerService ?? const FilePickerService();
+
+    if (widget.appUpdateService == null) {
+      _ownedAppUpdateService = AppUpdateService();
+      _appUpdateService = _ownedAppUpdateService!;
+    } else {
+      _appUpdateService = widget.appUpdateService!;
+    }
 
     _drawRepository = DrawRepository(
       db: _database,
@@ -80,6 +101,9 @@ class _MegaSenaAppState extends State<MegaSenaApp> {
   @override
   void dispose() {
     _router.dispose();
+    _drawRepository.dispose();
+    _ownedApiService?.close();
+    _ownedAppUpdateService?.close();
     _ownedDatabase?.close();
     super.dispose();
   }
@@ -92,6 +116,7 @@ class _MegaSenaAppState extends State<MegaSenaApp> {
         Provider<LotteryApiService>.value(value: _apiService),
         Provider<BackupService>.value(value: _backupService),
         Provider<AppUpdateService>.value(value: _appUpdateService),
+        Provider<FilePickerService>.value(value: _filePickerService),
         Provider<DrawRepository>.value(value: _drawRepository),
         Provider<TicketRepository>.value(value: _ticketRepository),
         Provider<FavoriteGameRepository>.value(value: _favoriteGameRepository),
@@ -129,13 +154,23 @@ class _MegaSenaAppState extends State<MegaSenaApp> {
             favoriteGameRepository: _favoriteGameRepository,
           ),
         ),
-        ChangeNotifierProvider<FinanceSettingsViewModel>(
-          create: (_) => FinanceSettingsViewModel(
+        ChangeNotifierProvider<FinanceViewModel>(
+          create: (_) => FinanceViewModel(
             ticketRepository: _ticketRepository,
             drawRepository: _drawRepository,
+          ),
+        ),
+        ChangeNotifierProvider<SettingsViewModel>(
+          create: (_) => SettingsViewModel(
+            ticketRepository: _ticketRepository,
             favoriteGameRepository: _favoriteGameRepository,
+            drawRepository: _drawRepository,
             settingsRepository: _settingsRepository,
             backupService: _backupService,
+          ),
+        ),
+        ChangeNotifierProvider<AppUpdateViewModel>(
+          create: (_) => AppUpdateViewModel(
             appUpdateService: _appUpdateService,
           ),
         ),

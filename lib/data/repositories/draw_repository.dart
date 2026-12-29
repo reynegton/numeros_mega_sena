@@ -1,23 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
 import '../../domain/models/draw_result.dart';
+import '../../domain/models/sync_draw_outcome.dart';
 import '../database/app_database.dart';
 import '../services/lottery_api_service.dart';
 
-/// Resultado da sincronização de um concurso com a API pública.
-class SyncDrawOutcome {
-  const SyncDrawOutcome({
-    required this.draw,
-    required this.replacedManualDraw,
-    this.diff,
-  });
-
-  final DrawResult draw;
-  final bool replacedManualDraw;
-  final DrawComparisonDiff? diff;
-}
+export '../../domain/models/sync_draw_outcome.dart';
 
 /// Repositório responsável por persistir e sincronizar resultados de sorteios.
 class DrawRepository {
@@ -26,11 +17,152 @@ class DrawRepository {
   final AppDatabase _db;
   final LotteryApiService _apiService;
 
+  StreamController<List<DrawResult>>? _allDrawsController;
+  StreamSubscription<List<DrawResult>>? _allDrawsSubscription;
+  List<DrawResult>? _cachedAllDraws;
+  Future<void>? _pendingCancelFuture;
+  bool _isDisposed = false;
+  Future<void>? _disposeFuture;
+
   /// Observa todos os concursos salvos, ordenados do mais recente ao mais antigo.
+  ///
+  /// Compartilha uma única assinatura no Drift enquanto houver ouvintes ativos
+  /// e faz replay imediato do último snapshot em cache para assinantes tardios.
   Stream<List<DrawResult>> watchAllDraws() {
+    if (_isDisposed) {
+      return Stream<List<DrawResult>>.multi(
+        (subscriber) => subscriber.close(),
+        isBroadcast: true,
+      );
+    }
+
+    final controller = _ensureAllDrawsController();
+    return Stream<List<DrawResult>>.multi((subscriber) {
+      if (_isDisposed || controller.isClosed) {
+        subscriber.close();
+        return;
+      }
+
+      final cached = _cachedAllDraws;
+      if (cached != null) {
+        subscriber.add(cached);
+      }
+
+      final subscription = controller.stream.listen(
+        subscriber.add,
+        onError: subscriber.addError,
+        onDone: subscriber.close,
+      );
+      subscriber.onCancel = subscription.cancel;
+    }, isBroadcast: true);
+  }
+
+  StreamController<List<DrawResult>> _ensureAllDrawsController() {
+    final existing = _allDrawsController;
+    if (existing != null && !existing.isClosed) {
+      return existing;
+    }
+
+    final controller = StreamController<List<DrawResult>>.broadcast(
+      sync: true,
+      onListen: _startAllDrawsSubscription,
+      onCancel: _stopAllDrawsSubscription,
+    );
+    _allDrawsController = controller;
+    return controller;
+  }
+
+  void _startAllDrawsSubscription() {
+    if (_isDisposed || _allDrawsSubscription != null) {
+      return;
+    }
+
     final query = _db.select(_db.drawsTable)
       ..orderBy([(t) => OrderingTerm.desc(t.contestNumber)]);
-    return query.watch().map((rows) => rows.map(_mapRowToDraw).toList());
+
+    _allDrawsSubscription = query
+        .watch()
+        .map((rows) => List<DrawResult>.unmodifiable(rows.map(_mapRowToDraw)))
+        .listen(
+          (draws) {
+            if (_isDisposed) {
+              return;
+            }
+            _cachedAllDraws = draws;
+            final controller = _allDrawsController;
+            if (controller != null && !controller.isClosed) {
+              controller.add(draws);
+            }
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            if (_isDisposed) {
+              return;
+            }
+            final controller = _allDrawsController;
+            if (controller != null && !controller.isClosed) {
+              controller.addError(error, stackTrace);
+            }
+          },
+          onDone: () {
+            _allDrawsSubscription = null;
+            _cachedAllDraws = null;
+            final controller = _allDrawsController;
+            _allDrawsController = null;
+            if (controller != null && !controller.isClosed) {
+              unawaited(
+                controller.close().catchError((Object _, StackTrace _) {}),
+              );
+            }
+          },
+        );
+  }
+
+  void _stopAllDrawsSubscription() {
+    final subscription = _allDrawsSubscription;
+    _allDrawsSubscription = null;
+    _cachedAllDraws = null;
+    if (subscription == null) {
+      return;
+    }
+
+    final previousCancel = _pendingCancelFuture;
+    late final Future<void> cancelFuture;
+    cancelFuture = Future.wait<void>([
+      ?previousCancel,
+      subscription.cancel().catchError((Object _, StackTrace _) {}),
+    ]).whenComplete(() {
+      if (identical(_pendingCancelFuture, cancelFuture)) {
+        _pendingCancelFuture = null;
+      }
+    });
+    _pendingCancelFuture = cancelFuture;
+  }
+
+  /// Cancela a assinatura compartilhada do Drift e fecha o controller ativo.
+  ///
+  /// É seguro chamar múltiplas vezes (idempotente).
+  Future<void> dispose() {
+    return _disposeFuture ??= _performDispose();
+  }
+
+  Future<void> _performDispose() async {
+    _isDisposed = true;
+    final pendingCancel = _pendingCancelFuture;
+    final subscription = _allDrawsSubscription;
+    _allDrawsSubscription = null;
+    _cachedAllDraws = null;
+    final controller = _allDrawsController;
+    _allDrawsController = null;
+    try {
+      await Future.wait<void>([
+        ?pendingCancel,
+        if (subscription != null) subscription.cancel(),
+      ]);
+    } finally {
+      if (controller != null && !controller.isClosed) {
+        await controller.close();
+      }
+    }
   }
 
   /// Observa o concurso de maior número salvo no banco.

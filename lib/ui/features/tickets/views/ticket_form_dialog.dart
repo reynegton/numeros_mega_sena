@@ -1,15 +1,14 @@
-import 'dart:convert';
-
-import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../domain/models/ticket.dart';
 import '../../../../domain/use_cases/bulk_game_parser.dart';
-import '../../../../domain/use_cases/prize_calculator.dart';
-import '../../../core/formatters/brl_formatter.dart';
-import '../../../core/widgets/volante_grid.dart';
+import '../../../core/services/file_picker_service.dart';
 import '../view_models/tickets_view_model.dart';
+import 'widgets/ticket_added_games_list.dart';
+import 'widgets/ticket_bolao_section.dart';
+import 'widgets/ticket_game_input_section.dart';
 
 /// Diálogo para criação ou edição de bilhetes (Volante, Entrada Rápida, Teimosinha e Bolão).
 class TicketFormDialog extends StatefulWidget {
@@ -17,16 +16,19 @@ class TicketFormDialog extends StatefulWidget {
     super.key,
     required this.viewModel,
     this.existingTicket,
+    this.filePickerService,
   });
 
   final TicketsViewModel viewModel;
   final Ticket? existingTicket;
+  final FilePickerService? filePickerService;
 
   /// Abre o diálogo de cadastro/edição de bilhete.
   static Future<Ticket?> show(
     BuildContext context, {
     required TicketsViewModel viewModel,
     Ticket? existingTicket,
+    FilePickerService? filePickerService,
   }) {
     return showDialog<Ticket>(
       context: context,
@@ -34,6 +36,7 @@ class TicketFormDialog extends StatefulWidget {
       builder: (_) => TicketFormDialog(
         viewModel: viewModel,
         existingTicket: existingTicket,
+        filePickerService: filePickerService,
       ),
     );
   }
@@ -42,28 +45,18 @@ class TicketFormDialog extends StatefulWidget {
   State<TicketFormDialog> createState() => _TicketFormDialogState();
 }
 
-enum _GameInputTab { volante, bulk }
-
 class _TicketFormDialogState extends State<TicketFormDialog> {
   static const _uuid = Uuid();
 
   final _formKey = GlobalKey<FormState>();
 
   late final TextEditingController _titleController;
-  late final TextEditingController _startContestController;
-  late final TextEditingController _contestCountController;
-  late final TextEditingController _totalSharesController;
-  late final TextEditingController _mySharesController;
-  late final TextEditingController _amountPaidController;
   late final TextEditingController _notesController;
   final TextEditingController _bulkController = TextEditingController();
+  late final TicketBolaoController _bolaoController;
 
-  late bool _isBolao;
   late List<TicketGame> _games;
-  late bool _amountPaidManuallyEdited;
 
-  _GameInputTab _activeTab = _GameInputTab.volante;
-  List<int> _volanteSelection = const [];
   BulkParseResult _bulkParseResult = BulkParseResult(
     validGames: const [],
     errors: const [],
@@ -78,106 +71,48 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
     final existing = widget.existingTicket;
 
     _titleController = TextEditingController(text: existing?.title ?? '');
-    _startContestController = TextEditingController(
-      text: (existing?.startContest ?? widget.viewModel.suggestedNextContest)
-          .toString(),
-    );
-    _contestCountController = TextEditingController(
-      text: (existing?.contestCount ?? 1).toString(),
-    );
-    _totalSharesController = TextEditingController(
-      text: (existing?.totalShares ?? 2).toString(),
-    );
-    _mySharesController = TextEditingController(
-      text: (existing?.myShares ?? 1).toString(),
-    );
     _notesController = TextEditingController(text: existing?.notes ?? '');
-
-    _isBolao = existing?.isBolao ?? false;
     _games = existing == null ? [] : List<TicketGame>.from(existing.games);
-    _amountPaidManuallyEdited = existing != null;
 
-    final initialAmount = existing?.amountPaid ?? _computeTheoreticalCost();
-    _amountPaidController = TextEditingController(
-      text: _formatEditableAmount(initialAmount),
+    final initialTheoreticalCost = widget.viewModel.calculateTheoreticalCost(
+      _games.map((game) => game.numbers.length).toList(growable: false),
+      existing?.contestCount ?? 1,
+    );
+    _bolaoController = TicketBolaoController(
+      existingTicket: existing,
+      suggestedNextContest: widget.viewModel.suggestedNextContest,
+      initialTheoreticalCost: initialTheoreticalCost,
     );
   }
 
   @override
   void dispose() {
     _titleController.dispose();
-    _startContestController.dispose();
-    _contestCountController.dispose();
-    _totalSharesController.dispose();
-    _mySharesController.dispose();
-    _amountPaidController.dispose();
     _notesController.dispose();
     _bulkController.dispose();
+    _bolaoController.dispose();
     super.dispose();
-  }
-
-  int get _parsedContestCount {
-    final parsed = int.tryParse(_contestCountController.text.trim());
-    if (parsed == null || parsed < 1) return 1;
-    return parsed;
   }
 
   double _computeTheoreticalCost() {
     return widget.viewModel.calculateTheoreticalCost(
       _games.map((game) => game.numbers.length).toList(growable: false),
-      _parsedContestCount,
+      _bolaoController.parsedContestCount,
     );
   }
 
-  String _formatEditableAmount(double value) {
-    return value.toStringAsFixed(2).replaceAll('.', ',');
-  }
-
-  double? _parseAmount(String raw) {
-    final normalized = raw.trim().replaceAll('R\$', '').replaceAll(' ', '');
-    if (normalized.isEmpty) return null;
-
-    String numeric;
-    if (normalized.contains(',') && normalized.contains('.')) {
-      numeric = normalized.replaceAll('.', '').replaceAll(',', '.');
-    } else if (normalized.contains(',')) {
-      numeric = normalized.replaceAll(',', '.');
-    } else {
-      numeric = normalized;
-    }
-
-    final parsed = double.tryParse(numeric);
-    if (parsed == null || parsed.isNaN || !parsed.isFinite) return null;
-    return parsed;
-  }
-
   void _syncAmountPaidIfAuto() {
-    if (_amountPaidManuallyEdited) return;
-    final theoretical = _computeTheoreticalCost();
-    _amountPaidController.text = _formatEditableAmount(theoretical);
+    _bolaoController.syncTheoreticalCost(_computeTheoreticalCost());
   }
 
-  void _applyTeimosinhaPreset(int count) {
-    setState(() {
-      _contestCountController.text = count.toString();
-      _syncAmountPaidIfAuto();
-    });
-  }
-
-  void _addVolanteGame() {
-    if (_volanteSelection.length < PrizeCalculator.minNumbers ||
-        _volanteSelection.length > PrizeCalculator.maxNumbers) {
-      return;
-    }
-
+  void _addVolanteGame(List<int> numbers) {
     setState(() {
       _games.add(
         TicketGame(
           id: _uuid.v4(),
-          numbers: _volanteSelection,
+          numbers: numbers,
         ),
       );
-      _volanteSelection = const [];
       _gamesError = null;
       _syncAmountPaidIfAuto();
     });
@@ -213,18 +148,26 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
     });
   }
 
+  FilePickerService _resolveFilePickerService() {
+    if (widget.filePickerService != null) {
+      return widget.filePickerService!;
+    }
+    try {
+      return context.read<FilePickerService>();
+    } on ProviderNotFoundException {
+      return const FilePickerService();
+    }
+  }
+
   Future<void> _importFile() async {
     setState(() => _importError = null);
     try {
-      final file = await FilePicker.pickFile(
-        type: FileType.custom,
+      final content = await _resolveFilePickerService().pickTextFile(
+        dialogTitle: 'Importar jogos (.txt/.csv)',
         allowedExtensions: const ['txt', 'csv'],
+        allowMalformed: true,
       );
-      if (file == null) return;
-
-      final bytes = await file.readAsBytes();
-      final content = utf8.decode(bytes, allowMalformed: true);
-      if (!mounted) return;
+      if (content == null || !mounted) return;
 
       setState(() {
         _bulkController.text = content;
@@ -255,16 +198,6 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
     }
     if (!formValid) return;
 
-    final startContest = int.parse(_startContestController.text.trim());
-    final contestCount = int.parse(_contestCountController.text.trim());
-    final totalShares = _isBolao
-        ? int.parse(_totalSharesController.text.trim())
-        : 1;
-    final myShares = _isBolao
-        ? int.parse(_mySharesController.text.trim())
-        : 1;
-    final amountPaid = _parseAmount(_amountPaidController.text) ?? 0.0;
-
     final title = _titleController.text.trim();
     final notes = _notesController.text.trim();
     final existing = widget.existingTicket;
@@ -272,13 +205,13 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
     final ticket = Ticket(
       id: existing?.id ?? _uuid.v4(),
       title: title.isEmpty ? null : title,
-      startContest: startContest,
-      contestCount: contestCount,
+      startContest: _bolaoController.startContest,
+      contestCount: _bolaoController.contestCount,
       games: _games,
-      isBolao: _isBolao,
-      totalShares: totalShares,
-      myShares: myShares,
-      amountPaid: amountPaid,
+      isBolao: _bolaoController.isBolao,
+      totalShares: _bolaoController.totalShares,
+      myShares: _bolaoController.myShares,
+      amountPaid: _bolaoController.amountPaid,
       createdAt: existing?.createdAt ?? DateTime.now(),
       notes: notes.isEmpty ? null : notes,
     );
@@ -298,9 +231,7 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
     final isEditing = widget.existingTicket != null;
-    final theoreticalCost = _computeTheoreticalCost();
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
@@ -349,167 +280,9 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: _startContestController,
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'Concurso inicial',
-                              ),
-                              validator: (value) {
-                                final parsed = int.tryParse(
-                                  value?.trim() ?? '',
-                                );
-                                if (parsed == null || parsed < 1) {
-                                  return 'Informe um concurso >= 1.';
-                                }
-                                return null;
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _contestCountController,
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'Qtd. concursos',
-                              ),
-                              onChanged: (_) => setState(_syncAmountPaidIfAuto),
-                              validator: (value) {
-                                final parsed = int.tryParse(
-                                  value?.trim() ?? '',
-                                );
-                                if (parsed == null || parsed < 1) {
-                                  return 'Informe >= 1.';
-                                }
-                                return null;
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        'Teimosinha',
-                        style: theme.textTheme.labelLarge,
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          ChoiceChip(
-                            label: const Text('1 (Avulso)'),
-                            selected: _parsedContestCount == 1,
-                            onSelected: (_) => _applyTeimosinhaPreset(1),
-                          ),
-                          for (final preset
-                              in PrizeCalculator.teimosinhaPresets)
-                            ChoiceChip(
-                              label: Text('$preset'),
-                              selected: _parsedContestCount == preset,
-                              onSelected: (_) => _applyTeimosinhaPreset(preset),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Bolão'),
-                        subtitle: const Text(
-                          'Dividir prêmio proporcionalmente às suas cotas',
-                        ),
-                        value: _isBolao,
-                        onChanged: (value) => setState(() => _isBolao = value),
-                      ),
-                      if (_isBolao) ...[
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextFormField(
-                                controller: _totalSharesController,
-                                keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(
-                                  labelText: 'Total de cotas',
-                                ),
-                                validator: (value) {
-                                  if (!_isBolao) return null;
-                                  final parsed = int.tryParse(
-                                    value?.trim() ?? '',
-                                  );
-                                  if (parsed == null || parsed < 1) {
-                                    return 'Informe >= 1.';
-                                  }
-                                  return null;
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: TextFormField(
-                                controller: _mySharesController,
-                                keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(
-                                  labelText: 'Minhas cotas',
-                                ),
-                                validator: (value) {
-                                  if (!_isBolao) return null;
-                                  final myShares = int.tryParse(
-                                    value?.trim() ?? '',
-                                  );
-                                  final totalShares = int.tryParse(
-                                    _totalSharesController.text.trim(),
-                                  );
-                                  if (myShares == null || myShares < 1) {
-                                    return 'Informe >= 1.';
-                                  }
-                                  if (totalShares != null &&
-                                      myShares > totalShares) {
-                                    return 'Máx. $totalShares.';
-                                  }
-                                  return null;
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _amountPaidController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: 'Valor pago (R\$)',
-                          helperText:
-                              'Custo teórico: ${BrlFormatter.formatCurrency(theoreticalCost)}',
-                          suffixIcon: _amountPaidManuallyEdited
-                              ? TextButton(
-                                  onPressed: () => setState(() {
-                                    _amountPaidManuallyEdited = false;
-                                    _syncAmountPaidIfAuto();
-                                  }),
-                                  child: const Text('Usar teórico'),
-                                )
-                              : null,
-                        ),
-                        onChanged: (_) {
-                          if (!_amountPaidManuallyEdited) {
-                            setState(() => _amountPaidManuallyEdited = true);
-                          }
-                        },
-                        validator: (value) {
-                          final parsed = _parseAmount(value ?? '');
-                          if (parsed == null || parsed < 0) {
-                            return 'Informe um valor válido (>= 0).';
-                          }
-                          return null;
-                        },
+                      TicketBolaoSection(
+                        controller: _bolaoController,
+                        computeTheoreticalCost: _computeTheoreticalCost,
                       ),
                       const SizedBox(height: 12),
                       TextFormField(
@@ -520,212 +293,21 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
                         ),
                       ),
                       const SizedBox(height: 20),
-                      Text(
-                        'Adicionar jogos',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                      TicketGameInputSection(
+                        bulkController: _bulkController,
+                        bulkParseResult: _bulkParseResult,
+                        importError: _importError,
+                        onAddVolanteGame: _addVolanteGame,
+                        onBulkTextChanged: _onBulkTextChanged,
+                        onImportFile: _importFile,
+                        onAddValidBulkGames: _addValidBulkGames,
                       ),
-                      const SizedBox(height: 10),
-                      SegmentedButton<_GameInputTab>(
-                        segments: const [
-                          ButtonSegment(
-                            value: _GameInputTab.volante,
-                            icon: Icon(Icons.grid_view),
-                            label: Text('Volante'),
-                          ),
-                          ButtonSegment(
-                            value: _GameInputTab.bulk,
-                            icon: Icon(Icons.playlist_add),
-                            label: Text('Entrada Rápida'),
-                          ),
-                        ],
-                        selected: {_activeTab},
-                        onSelectionChanged: (selection) {
-                          setState(() => _activeTab = selection.first);
-                        },
-                      ),
-                      const SizedBox(height: 14),
-                      if (_activeTab == _GameInputTab.volante) ...[
-                        VolanteGrid(
-                          selectedNumbers: _volanteSelection.toSet(),
-                          minSelection: PrizeCalculator.minNumbers,
-                          maxSelection: PrizeCalculator.maxNumbers,
-                          onChanged: (next) =>
-                              setState(() => _volanteSelection = next),
-                        ),
-                        const SizedBox(height: 12),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: FilledButton.tonalIcon(
-                            onPressed:
-                                _volanteSelection.length >=
-                                    PrizeCalculator.minNumbers
-                                ? _addVolanteGame
-                                : null,
-                            icon: const Icon(Icons.add),
-                            label: const Text('Adicionar jogo'),
-                          ),
-                        ),
-                      ] else ...[
-                        TextField(
-                          controller: _bulkController,
-                          maxLines: 6,
-                          decoration: const InputDecoration(
-                            labelText: 'Cole seus jogos (um por linha)',
-                            hintText:
-                                'Ex.:\n01 05 12 23 34 45\nJogo B: 02, 04, 06, 08, 10, 12',
-                            alignLabelWithHint: true,
-                          ),
-                          onChanged: _onBulkTextChanged,
-                        ),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            OutlinedButton.icon(
-                              onPressed: _importFile,
-                              icon: const Icon(Icons.upload_file),
-                              label: const Text('Importar .txt/.csv'),
-                            ),
-                            FilledButton.tonalIcon(
-                              onPressed: _bulkParseResult.validGames.isNotEmpty
-                                  ? _addValidBulkGames
-                                  : null,
-                              icon: const Icon(Icons.playlist_add_check),
-                              label: Text(
-                                _bulkParseResult.validGames.isEmpty
-                                    ? 'Adicionar jogos válidos'
-                                    : 'Adicionar jogos válidos (${_bulkParseResult.validGames.length})',
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (_importError != null) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            _importError!,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.error,
-                            ),
-                          ),
-                        ],
-                        if (_bulkParseResult.hasErrors) ...[
-                          const SizedBox(height: 10),
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: colorScheme.errorContainer.withValues(
-                                alpha: 0.45,
-                              ),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: colorScheme.error.withValues(alpha: 0.4),
-                              ),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Erros encontrados (${_bulkParseResult.errors.length})',
-                                  style: theme.textTheme.labelLarge?.copyWith(
-                                    color: colorScheme.onErrorContainer,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                for (final err in _bulkParseResult.errors)
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 4),
-                                    child: Text(
-                                      'Linha ${err.lineNumber}: ${err.message}',
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: colorScheme.onErrorContainer,
-                                          ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ],
                       const SizedBox(height: 20),
-                      Row(
-                        children: [
-                          Text(
-                            'Jogos do bilhete (${_games.length})',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
+                      TicketAddedGamesList(
+                        games: _games,
+                        gamesError: _gamesError,
+                        onRemoveGame: _removeGame,
                       ),
-                      if (_gamesError != null) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          _gamesError!,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colorScheme.error,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 8),
-                      if (_games.isEmpty)
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: colorScheme.surfaceContainerLow,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: colorScheme.outlineVariant,
-                            ),
-                          ),
-                          child: Text(
-                            'Nenhum jogo adicionado ainda.',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        )
-                      else
-                        Column(
-                          children: [
-                            for (var i = 0; i < _games.length; i++)
-                              Card(
-                                margin: const EdgeInsets.only(bottom: 8),
-                                child: ListTile(
-                                  dense: true,
-                                  title: Text(
-                                    BrlFormatter.formatNumbers(
-                                      _games[i].numbers,
-                                    ),
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                  subtitle: Text(
-                                    [
-                                      if (_games[i].label != null &&
-                                          _games[i].label!.isNotEmpty)
-                                        _games[i].label!,
-                                      '${_games[i].numbers.length} dezenas',
-                                    ].join(' • '),
-                                  ),
-                                  trailing: IconButton(
-                                    icon: const Icon(Icons.delete_outline),
-                                    tooltip: 'Remover jogo',
-                                    onPressed: () => _removeGame(i),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
                     ],
                   ),
                 ),

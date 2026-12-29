@@ -98,18 +98,24 @@ Quando um jogo atinge 6 acertos em concurso cuja Sena acumulou (`accumulated == 
 
 ```text
 lib/
-├── domain/                  # Dart puro (sem dependência de widgets Flutter)
-│   ├── models/              # Entidades imutáveis e validações
-│   └── use_cases/           # Regras de negócio, combinatória, parser, histórico e financeiro
-├── data/                    # (Fase 2) Drift/SQLite, serviços HTTP com fallback, backup JSON/CSV
-└── ui/                      # (Fase 3) MVVM (ChangeNotifier + ListenableBuilder) + Material 3
+├── domain/                  # Dart puro (sem dependências de Flutter, Drift ou HTTP)
+│   ├── models/              # Entidades de domínio imutáveis e value objects
+│   └── use_cases/           # Regras de negócio, lógica combinatória, parser em lote e balanço
+├── data/                    # Camada de persistência, dados e integrações externas
+│   ├── database/            # AppDatabase e tabelas SQLite (Drift)
+│   ├── repositories/        # Implementações de repositórios de dados
+│   └── services/            # APIs/provedores HTTP (fallback e histórico compacto), backup (JSON/CSV) e atualização do app
+└── ui/                      # Camada de apresentação (Flutter + Material 3)
+    ├── core/                # Temas, rotas (GoRouter) e utilitários globais
+    └── features/            # Telas organizadas por domínios de negócio (MVVM com Provider / ChangeNotifier)
 ```
 
 ---
 
 ## 6. Roadmap Incremental
 
-- **Fase 0 — Dev Container + Scaffold (atual):** ambiente Flutter/Android/Linux isolado em container, documentação e projeto multiplataforma (`android`, `linux`, `windows`).
-- **Fase 1 — Domínio + Testes (atual):** entidades imutáveis, cálculo combinatório, conferência/simulação, comparação manual vs. oficial, parser em lote, conferência histórica, balanço financeiro e suíte de testes unitários.
-- **Fase 2 — Dados e Sincronização:** banco SQLite com `drift`, cliente HTTP com fallback entre as APIs da Caixa/comunidade, sincronização do histórico completo (`resultadomega.com.br`), alerta de divergência e exportação/importação `.json` e `.csv`.
-- **Fase 3 — Interface Responsiva:** Material 3 (paleta inspirada no verde Mega-Sena + tema escuro), `NavigationBar` no Android e `NavigationRail` + duas colunas no Windows/Linux, dashboard, volante visual `01–60`, entrada rápida, modo ansiedade/manual, conferência histórica e financeiro.
+- **Fase 0 — Dev Container + Scaffold (concluída):** ambiente Flutter/Android/Linux isolado em container, documentação e projeto multiplataforma (`android`, `linux`, `windows`).
+- **Fase 1 — Domínio + Testes (concluída):** entidades imutáveis, cálculo combinatório, conferência/simulação, comparação manual vs. oficial, parser em lote, conferência histórica, balanço financeiro e suíte de testes unitários.
+- **Fase 2 — Dados e Sincronização (concluída):** banco SQLite com `drift`, cliente HTTP com fallback entre as APIs da Caixa/comunidade, sincronização do histórico completo (`resultadomega.com.br`), alerta de divergência e exportação/importação `.json` e `.csv`.
+- **Fase 3 — Interface Responsiva (concluída):** Material 3 (paleta inspirada no verde Mega-Sena + tema escuro), `NavigationBar` no Android e `NavigationRail` + duas colunas no Windows/Linux, dashboard, volante visual `01–60`, entrada rápida, modo ansiedade/manual, conferência histórica e financeiro.
+- **Fase 4 — Refatoração Arquitetural (em andamento):** higiene de camadas, gerenciamento do ciclo de vida HTTP, otimização e cache de streams, desmembramento de finanças/configurações e modularização de views.

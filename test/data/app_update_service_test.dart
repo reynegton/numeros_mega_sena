@@ -6,6 +6,21 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mega_sena_conferencia/data/services/app_update_service.dart';
 
+class _SpyHttpClient extends http.BaseClient {
+  int closeCount = 0;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    throw UnimplementedError();
+  }
+
+  @override
+  void close() {
+    closeCount++;
+    super.close();
+  }
+}
+
 class _FakeAndroidUpdatePlatform implements AndroidUpdatePlatform {
   _FakeAndroidUpdatePlatform({required this.updatesDir});
 
@@ -269,6 +284,47 @@ void main() {
         ApkInstallOutcome.started,
       );
       expect(platform.installedPaths, ['/tmp/fake.apk', '/tmp/fake.apk']);
+    });
+  });
+
+  group('AppUpdateService.close', () {
+    test('não fecha o client externo quando injetado', () {
+      final spyClient = _SpyHttpClient();
+      final service = AppUpdateService(client: spyClient, platform: platform);
+
+      service.close();
+      service.close();
+
+      expect(spyClient.closeCount, 0);
+    });
+
+    test('fecha o client interno ao chamar close() e segunda chamada é segura', () {
+      var createdClients = 0;
+      late _SpyHttpClient spyClient;
+
+      final service = http.runWithClient(
+        () => AppUpdateService(platform: platform),
+        () {
+          createdClients++;
+          spyClient = _SpyHttpClient();
+          return spyClient;
+        },
+      );
+
+      expect(createdClients, 1);
+      expect(spyClient.closeCount, 0);
+
+      service.close();
+      expect(spyClient.closeCount, 1);
+
+      expect(() => service.close(), returnsNormally);
+    });
+
+    test('fecha o client interno real sem erro e com segurança quando chamado repetidas vezes', () {
+      final service = AppUpdateService(platform: platform);
+
+      expect(() => service.close(), returnsNormally);
+      expect(() => service.close(), returnsNormally);
     });
   });
 }

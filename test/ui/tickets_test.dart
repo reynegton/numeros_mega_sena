@@ -9,12 +9,15 @@ import 'package:mega_sena_conferencia/domain/models/draw_result.dart';
 import 'package:mega_sena_conferencia/domain/models/ticket.dart';
 import 'package:mega_sena_conferencia/domain/use_cases/prize_calculator.dart';
 import 'package:mega_sena_conferencia/ui/core/formatters/brl_formatter.dart';
+import 'package:mega_sena_conferencia/ui/core/services/file_picker_service.dart';
 import 'package:mega_sena_conferencia/ui/core/theme/app_theme.dart';
 import 'package:mega_sena_conferencia/ui/core/widgets/number_ball.dart';
 import 'package:mega_sena_conferencia/ui/core/widgets/volante_grid.dart';
 import 'package:mega_sena_conferencia/ui/features/tickets/view_models/tickets_view_model.dart';
 import 'package:mega_sena_conferencia/ui/features/tickets/views/ticket_detail_view.dart';
+import 'package:mega_sena_conferencia/ui/features/tickets/views/ticket_form_dialog.dart';
 import 'package:mega_sena_conferencia/ui/features/tickets/views/tickets_view.dart';
+import 'package:provider/provider.dart';
 
 class _FakeTicketRepository implements TicketRepository {
   _FakeTicketRepository([List<Ticket>? initial])
@@ -134,6 +137,7 @@ class _FakeDrawRepository implements DrawRepository {
   @override
   Future<SyncDrawOutcome> syncLatestDraw() => throw UnimplementedError();
 
+  @override
   Future<void> dispose() => _controller.close();
 }
 
@@ -176,6 +180,43 @@ class _FakeSettingsRepository implements SettingsRepository {
   Future<void> restoreSettings(Map<String, String> settings) async {}
 
   Future<void> dispose() => _priceController.close();
+}
+
+class _FakeFilePickerService implements FilePickerService {
+  _FakeFilePickerService({this.pickedContent, this.errorToThrow});
+
+  String? pickedContent;
+  Object? errorToThrow;
+  String? lastDialogTitle;
+  List<String>? lastAllowedExtensions;
+  bool? lastAllowMalformed;
+  int pickCallCount = 0;
+
+  @override
+  Future<String?> pickTextFile({
+    required String dialogTitle,
+    required List<String> allowedExtensions,
+    bool allowMalformed = false,
+  }) async {
+    pickCallCount++;
+    lastDialogTitle = dialogTitle;
+    lastAllowedExtensions = List<String>.from(allowedExtensions);
+    lastAllowMalformed = allowMalformed;
+    if (errorToThrow != null) {
+      throw errorToThrow!;
+    }
+    return pickedContent;
+  }
+
+  @override
+  Future<String?> saveTextFile({
+    required String dialogTitle,
+    required String fileName,
+    required String content,
+    required List<String> allowedExtensions,
+  }) async {
+    throw UnimplementedError();
+  }
 }
 
 void main() {
@@ -508,4 +549,239 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'TicketFormDialog importa jogos de .txt/.csv via FilePickerService injetado sem picker nativo',
+    (tester) async {
+      tester.view.physicalSize = const Size(1000, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final fakeFilePicker = _FakeFilePickerService(
+        pickedContent:
+            '01 05 12 23 34 45\nJogo CSV: 02, 04, 06, 08, 10, 12',
+      );
+
+      await tester.pumpWidget(
+        buildApp(
+          Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => TicketFormDialog.show(
+                  context,
+                  viewModel: viewModel,
+                  filePickerService: fakeFilePicker,
+                ),
+                child: const Text('Abrir diálogo'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Abrir diálogo'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Entrada Rápida'));
+      await tester.pumpAndSettle();
+
+      final importButton = find.text('Importar .txt/.csv');
+      await tester.ensureVisible(importButton);
+      await tester.tap(importButton);
+      await tester.pumpAndSettle();
+
+      expect(fakeFilePicker.pickCallCount, 1);
+      expect(fakeFilePicker.lastDialogTitle, 'Importar jogos (.txt/.csv)');
+      expect(fakeFilePicker.lastAllowedExtensions, ['txt', 'csv']);
+      expect(fakeFilePicker.lastAllowMalformed, isTrue);
+      expect(find.text('Adicionar jogos válidos (2)'), findsOneWidget);
+
+      final addValidButton = find.text('Adicionar jogos válidos (2)');
+      await tester.ensureVisible(addValidButton);
+      await tester.tap(addValidButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Jogos do bilhete (2)'), findsOneWidget);
+      expect(find.text('01 - 05 - 12 - 23 - 34 - 45'), findsOneWidget);
+      expect(find.text('02 - 04 - 06 - 08 - 10 - 12'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Salvar'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TicketFormDialog), findsNothing);
+      final saved = await ticketRepository.getAllTickets();
+      expect(saved.length, 1);
+      expect(saved.first.games.length, 2);
+      expect(saved.first.games[0].numbers, [1, 5, 12, 23, 34, 45]);
+      expect(saved.first.games[1].label, 'Jogo CSV');
+      expect(saved.first.games[1].numbers, [2, 4, 6, 8, 10, 12]);
+    },
+  );
+
+  testWidgets(
+    'TicketFormDialog resolve FilePickerService via Provider e trata cancelamento',
+    (tester) async {
+      tester.view.physicalSize = const Size(1000, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final fakeFilePicker = _FakeFilePickerService(pickedContent: null);
+
+      await tester.pumpWidget(
+        Provider<FilePickerService>.value(
+          value: fakeFilePicker,
+          child: buildApp(TicketsView(viewModel: viewModel)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.widgetWithText(FloatingActionButton, 'Novo Bilhete'),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Entrada Rápida'));
+      await tester.pumpAndSettle();
+
+      final importButton = find.text('Importar .txt/.csv');
+      await tester.ensureVisible(importButton);
+      await tester.tap(importButton);
+      await tester.pumpAndSettle();
+
+      expect(fakeFilePicker.pickCallCount, 1);
+      expect(fakeFilePicker.lastDialogTitle, 'Importar jogos (.txt/.csv)');
+      expect(fakeFilePicker.lastAllowMalformed, isTrue);
+      expect(find.text('Nenhum jogo adicionado ainda.'), findsOneWidget);
+      expect(find.textContaining('Erro ao importar arquivo'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'TicketFormDialog exibe mensagem de erro quando pickTextFile lança exceção',
+    (tester) async {
+      tester.view.physicalSize = const Size(1000, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final fakeFilePicker = _FakeFilePickerService(
+        errorToThrow: Exception('Falha de leitura simulada'),
+      );
+
+      await tester.pumpWidget(
+        buildApp(
+          Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => TicketFormDialog.show(
+                  context,
+                  viewModel: viewModel,
+                  filePickerService: fakeFilePicker,
+                ),
+                child: const Text('Abrir diálogo'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Abrir diálogo'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Entrada Rápida'));
+      await tester.pumpAndSettle();
+
+      final importButton = find.text('Importar .txt/.csv');
+      await tester.ensureVisible(importButton);
+      await tester.tap(importButton);
+      await tester.pumpAndSettle();
+
+      expect(fakeFilePicker.pickCallCount, 1);
+      expect(
+        find.textContaining(
+          'Erro ao importar arquivo: Exception: Falha de leitura simulada',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'TicketFormDialog atualiza custo teórico e valor pago imediatamente ao trocar preset de Teimosinha',
+    (tester) async {
+      tester.view.physicalSize = const Size(1000, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(buildApp(TicketsView(viewModel: viewModel)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.widgetWithText(FloatingActionButton, 'Novo Bilhete'),
+      );
+      await tester.pumpAndSettle();
+
+      for (final number in const ['01', '05', '12', '23', '34', '45']) {
+        final ballFinder = find.descendant(
+          of: find.byType(VolanteGrid),
+          matching: find.text(number),
+        );
+        await tester.ensureVisible(ballFinder);
+        await tester.tap(ballFinder);
+        await tester.pump();
+      }
+
+      final addGameButton = find.text('Adicionar jogo');
+      await tester.ensureVisible(addGameButton);
+      await tester.tap(addGameButton);
+      await tester.pumpAndSettle();
+
+      final amountFieldFinder = find.widgetWithText(
+        TextFormField,
+        'Valor pago (R\$)',
+      );
+      expect(
+        find.text('Custo teórico: ${BrlFormatter.formatCurrency(6.0)}'),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<TextFormField>(amountFieldFinder).controller?.text,
+        '6,00',
+      );
+
+      final chip6 = find.widgetWithText(ChoiceChip, '6');
+      await tester.ensureVisible(chip6);
+      await tester.tap(chip6);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Custo teórico: ${BrlFormatter.formatCurrency(36.0)}'),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<TextFormField>(amountFieldFinder).controller?.text,
+        '36,00',
+      );
+
+      final chip1 = find.widgetWithText(ChoiceChip, '1 (Avulso)');
+      await tester.ensureVisible(chip1);
+      await tester.tap(chip1);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Custo teórico: ${BrlFormatter.formatCurrency(6.0)}'),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<TextFormField>(amountFieldFinder).controller?.text,
+        '6,00',
+      );
+    },
+  );
 }
+

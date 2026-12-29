@@ -34,55 +34,83 @@ class LotteryApiException implements Exception {
 class LotteryApiService {
   LotteryApiService({
     http.Client? client,
-    this.timeout = const Duration(seconds: 8),
+    Duration timeout = const Duration(seconds: 8),
     List<LotteryApiProvider>? latestProviders,
     List<LotteryApiProvider>? contestProviders,
     ResultadoMegaProvider? compactHistoryProvider,
-  }) : _compactHistoryProvider =
+  }) : this._(
+         ownedClient:
+             client == null &&
+                 (latestProviders == null ||
+                     contestProviders == null ||
+                     compactHistoryProvider == null)
+             ? http.Client()
+             : null,
+         injectedClient: client,
+         timeout: timeout,
+         latestProviders: latestProviders,
+         contestProviders: contestProviders,
+         compactHistoryProvider: compactHistoryProvider,
+       );
+
+  LotteryApiService._({
+    required http.Client? ownedClient,
+    required http.Client? injectedClient,
+    required this.timeout,
+    required List<LotteryApiProvider>? latestProviders,
+    required List<LotteryApiProvider>? contestProviders,
+    required ResultadoMegaProvider? compactHistoryProvider,
+  }) : _ownedClient = ownedClient,
+       _compactHistoryProvider =
            compactHistoryProvider ??
-           ResultadoMegaProvider(client: client, timeout: timeout),
+           ResultadoMegaProvider(
+             client: injectedClient ?? ownedClient,
+             timeout: timeout,
+           ),
        _latestProviders = List.unmodifiable(
          latestProviders ??
              _defaultLatestProviders(
-               client: client,
+               client: (injectedClient ?? ownedClient)!,
                timeout: timeout,
                resultadoMegaProvider: compactHistoryProvider,
              ),
        ),
        _contestProviders = List.unmodifiable(
          contestProviders ??
-             _defaultContestProviders(client: client, timeout: timeout),
+             _defaultContestProviders(
+               client: (injectedClient ?? ownedClient)!,
+               timeout: timeout,
+             ),
        );
 
   final Duration timeout;
+  final http.Client? _ownedClient;
   final List<LotteryApiProvider> _latestProviders;
   final List<LotteryApiProvider> _contestProviders;
   final ResultadoMegaProvider _compactHistoryProvider;
 
   static List<LotteryApiProvider> _defaultLatestProviders({
-    http.Client? client,
+    required http.Client client,
     required Duration timeout,
     ResultadoMegaProvider? resultadoMegaProvider,
   }) {
-    final sharedClient = client ?? http.Client();
     return [
-      CaixaApiProvider(client: sharedClient, timeout: timeout),
-      LoteriasCaixaApiProvider(client: sharedClient, timeout: timeout),
-      GuidiApiProvider(client: sharedClient, timeout: timeout),
+      CaixaApiProvider(client: client, timeout: timeout),
+      LoteriasCaixaApiProvider(client: client, timeout: timeout),
+      GuidiApiProvider(client: client, timeout: timeout),
       resultadoMegaProvider ??
-          ResultadoMegaProvider(client: sharedClient, timeout: timeout),
+          ResultadoMegaProvider(client: client, timeout: timeout),
     ];
   }
 
   static List<LotteryApiProvider> _defaultContestProviders({
-    http.Client? client,
+    required http.Client client,
     required Duration timeout,
   }) {
-    final sharedClient = client ?? http.Client();
     return [
-      CaixaApiProvider(client: sharedClient, timeout: timeout),
-      LoteriasCaixaApiProvider(client: sharedClient, timeout: timeout),
-      GuidiApiProvider(client: sharedClient, timeout: timeout),
+      CaixaApiProvider(client: client, timeout: timeout),
+      LoteriasCaixaApiProvider(client: client, timeout: timeout),
+      GuidiApiProvider(client: client, timeout: timeout),
     ];
   }
 
@@ -127,5 +155,10 @@ class LotteryApiService {
   /// Baixa o histórico compacto completo via ResultadoMega (`concursos.json`).
   Future<List<DrawResult>> fetchFullCompactHistory() {
     return _compactHistoryProvider.fetchAllCompactHistory();
+  }
+
+  /// Fecha o cliente HTTP interno, caso tenha sido criado por esta instância.
+  void close() {
+    _ownedClient?.close();
   }
 }

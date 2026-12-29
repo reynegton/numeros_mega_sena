@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import 'package:mega_sena_conferencia/data/database/app_database.dart';
 import 'package:mega_sena_conferencia/data/repositories/draw_repository.dart';
 import 'package:mega_sena_conferencia/data/repositories/favorite_game_repository.dart';
@@ -17,11 +19,14 @@ import 'package:mega_sena_conferencia/data/services/lottery_api_service.dart';
 import 'package:mega_sena_conferencia/domain/models/draw_result.dart';
 import 'package:mega_sena_conferencia/domain/models/favorite_game.dart';
 import 'package:mega_sena_conferencia/domain/models/ticket.dart';
+import 'package:mega_sena_conferencia/ui/core/services/file_picker_service.dart';
 import 'package:mega_sena_conferencia/ui/core/theme/app_theme.dart';
-import 'package:mega_sena_conferencia/ui/features/finance/view_models/finance_settings_view_model.dart';
+import 'package:mega_sena_conferencia/ui/features/finance/view_models/finance_view_model.dart';
 import 'package:mega_sena_conferencia/ui/features/finance/views/finance_settings_view.dart';
 import 'package:mega_sena_conferencia/ui/features/history/view_models/history_check_view_model.dart';
 import 'package:mega_sena_conferencia/ui/features/history/views/history_check_view.dart';
+import 'package:mega_sena_conferencia/ui/features/settings/view_models/app_update_view_model.dart';
+import 'package:mega_sena_conferencia/ui/features/settings/view_models/settings_view_model.dart';
 
 class _FakeLotteryApiService extends LotteryApiService {
   _FakeLotteryApiService({
@@ -121,6 +126,94 @@ class _FakeNonAndroidUpdatePlatform implements AndroidUpdatePlatform {
   @override
   Future<Directory> getUpdatesDirectory() async {
     throw UnsupportedError('Não disponível fora do Android.');
+  }
+}
+
+class _FakeFilePickerService implements FilePickerService {
+  _FakeFilePickerService({
+    this.pickedContent,
+    this.saveResult = 'saved-uri',
+    this.pickCompleter,
+  });
+
+  String? pickedContent;
+  String? saveResult;
+  final Completer<String?>? pickCompleter;
+  Object? errorToThrow;
+
+  int saveCallCount = 0;
+  String? lastSaveDialogTitle;
+  String? lastSaveFileName;
+  String? lastSavedContent;
+  List<String>? lastSaveAllowedExtensions;
+
+  int pickCallCount = 0;
+  String? lastPickDialogTitle;
+  List<String>? lastPickAllowedExtensions;
+  bool? lastPickAllowMalformed;
+
+  @override
+  Future<String?> saveTextFile({
+    required String dialogTitle,
+    required String fileName,
+    required String content,
+    required List<String> allowedExtensions,
+  }) async {
+    saveCallCount++;
+    lastSaveDialogTitle = dialogTitle;
+    lastSaveFileName = fileName;
+    lastSavedContent = content;
+    lastSaveAllowedExtensions = allowedExtensions;
+    if (errorToThrow != null) {
+      throw errorToThrow!;
+    }
+    return saveResult;
+  }
+
+  @override
+  Future<String?> pickTextFile({
+    required String dialogTitle,
+    required List<String> allowedExtensions,
+    bool allowMalformed = false,
+  }) async {
+    pickCallCount++;
+    lastPickDialogTitle = dialogTitle;
+    lastPickAllowedExtensions = allowedExtensions;
+    lastPickAllowMalformed = allowMalformed;
+    if (errorToThrow != null) {
+      throw errorToThrow!;
+    }
+    if (pickCompleter != null) {
+      return pickCompleter!.future;
+    }
+    return pickedContent;
+  }
+}
+
+class _ControlledTicketRepository extends TicketRepository {
+  _ControlledTicketRepository(
+    super.db, {
+    this.getAllCompleter,
+    this.replaceCompleter,
+  });
+
+  final Completer<List<Ticket>>? getAllCompleter;
+  final Completer<void>? replaceCompleter;
+
+  @override
+  Future<List<Ticket>> getAllTickets() async {
+    if (getAllCompleter != null) {
+      return getAllCompleter!.future;
+    }
+    return super.getAllTickets();
+  }
+
+  @override
+  Future<void> replaceAllTickets(List<Ticket> tickets) async {
+    if (replaceCompleter != null) {
+      await replaceCompleter!.future;
+    }
+    await super.replaceAllTickets(tickets);
   }
 }
 
@@ -272,7 +365,7 @@ void main() {
     });
   });
 
-  group('FinanceSettingsViewModel e FinanceSettingsView', () {
+  group('FinanceViewModel, SettingsViewModel, AppUpdateViewModel e FinanceSettingsView', () {
     testWidgets(
       'calcula balanço financeiro com filtros e exibe aviso de rateio pendente',
       (tester) async {
@@ -338,27 +431,45 @@ void main() {
         await ticketRepository.saveTicket(teimosinhaTicket);
         await ticketRepository.saveTicket(bolaoTicket);
 
-        final viewModel = FinanceSettingsViewModel(
+        final financeViewModel = FinanceViewModel(
           ticketRepository: ticketRepository,
           drawRepository: drawRepository,
-          favoriteGameRepository: favoriteRepository,
-          settingsRepository: settingsRepository,
-          appUpdateService: AppUpdateService(
-            platform: const _FakeNonAndroidUpdatePlatform(),
-          ),
         );
-        addTearDown(viewModel.dispose);
+        final settingsViewModel = SettingsViewModel(
+          ticketRepository: ticketRepository,
+          favoriteGameRepository: favoriteRepository,
+          drawRepository: drawRepository,
+          settingsRepository: settingsRepository,
+        );
+        final appUpdateService = AppUpdateService(
+          platform: const _FakeNonAndroidUpdatePlatform(),
+        );
+        final appUpdateViewModel = AppUpdateViewModel(
+          appUpdateService: appUpdateService,
+        );
+        addTearDown(() {
+          financeViewModel.dispose();
+          settingsViewModel.dispose();
+          appUpdateViewModel.dispose();
+          appUpdateService.close();
+        });
 
         await tester.pumpWidget(
-          wrapView(FinanceSettingsView(viewModel: viewModel)),
+          wrapView(
+            FinanceSettingsView(
+              financeViewModel: financeViewModel,
+              settingsViewModel: settingsViewModel,
+              appUpdateViewModel: appUpdateViewModel,
+            ),
+          ),
         );
         await tester.pumpAndSettle();
 
         // Todos: spent = 6 + 12 + 20 = 38; won = 1000 + 1000 + 200 = 2200; pending = 1
-        expect(viewModel.summary.totalTickets, 3);
-        expect(viewModel.summary.totalSpent, 38.0);
-        expect(viewModel.summary.totalWon, 2200.0);
-        expect(viewModel.summary.pendingPrizeConfirmations, 1);
+        expect(financeViewModel.summary.totalTickets, 3);
+        expect(financeViewModel.summary.totalSpent, 38.0);
+        expect(financeViewModel.summary.totalWon, 2200.0);
+        expect(financeViewModel.summary.pendingPrizeConfirmations, 1);
 
         expect(find.text('Balanço Financeiro'), findsOneWidget);
         expect(
@@ -368,31 +479,31 @@ void main() {
         expect(find.text('Atualizações do aplicativo'), findsNothing);
 
         // Filtro Avulso
-        viewModel.setFilter(TicketModalityFilter.single);
+        financeViewModel.setFilter(TicketModalityFilter.single);
         await tester.pumpAndSettle();
-        expect(viewModel.summary.totalTickets, 1);
-        expect(viewModel.summary.totalSpent, 6.0);
-        expect(viewModel.summary.totalWon, 1000.0);
-        expect(viewModel.summary.pendingPrizeConfirmations, 0);
+        expect(financeViewModel.summary.totalTickets, 1);
+        expect(financeViewModel.summary.totalSpent, 6.0);
+        expect(financeViewModel.summary.totalWon, 1000.0);
+        expect(financeViewModel.summary.pendingPrizeConfirmations, 0);
 
         // Filtro Teimosinha
-        viewModel.setFilter(TicketModalityFilter.teimosinha);
+        financeViewModel.setFilter(TicketModalityFilter.teimosinha);
         await tester.pumpAndSettle();
-        expect(viewModel.summary.totalTickets, 1);
-        expect(viewModel.summary.totalSpent, 12.0);
-        expect(viewModel.summary.totalWon, 1000.0);
-        expect(viewModel.summary.pendingPrizeConfirmations, 1);
+        expect(financeViewModel.summary.totalTickets, 1);
+        expect(financeViewModel.summary.totalSpent, 12.0);
+        expect(financeViewModel.summary.totalWon, 1000.0);
+        expect(financeViewModel.summary.pendingPrizeConfirmations, 1);
 
         // Filtro Bolão (2/10 de R$ 1000 = R$ 200)
-        viewModel.setFilter(TicketModalityFilter.bolao);
+        financeViewModel.setFilter(TicketModalityFilter.bolao);
         await tester.pumpAndSettle();
-        expect(viewModel.summary.totalTickets, 1);
-        expect(viewModel.summary.totalSpent, 20.0);
-        expect(viewModel.summary.totalWon, 200.0);
+        expect(financeViewModel.summary.totalTickets, 1);
+        expect(financeViewModel.summary.totalSpent, 20.0);
+        expect(financeViewModel.summary.totalWon, 200.0);
       },
     );
 
-    test('restaura backup JSON completo via FinanceSettingsViewModel', () async {
+    test('restaura backup JSON completo via SettingsViewModel', () async {
       const backupService = BackupService();
       final backupJson = backupService.exportToJson(
         tickets: [
@@ -430,10 +541,10 @@ void main() {
         exportedAt: DateTime.utc(2025, 4, 3),
       );
 
-      final viewModel = FinanceSettingsViewModel(
+      final viewModel = SettingsViewModel(
         ticketRepository: ticketRepository,
-        drawRepository: drawRepository,
         favoriteGameRepository: favoriteRepository,
+        drawRepository: drawRepository,
         settingsRepository: settingsRepository,
       );
       addTearDown(viewModel.dispose);
@@ -462,6 +573,372 @@ void main() {
       expect(csv, contains('restored-t1'));
       expect(csv, contains('Bilhete Restaurado'));
     });
+
+    testWidgets(
+      'exporta JSON/CSV e restaura backup via FilePickerService injetado',
+      (tester) async {
+        const backupService = BackupService();
+        final backupJson = backupService.exportToJson(
+          tickets: [
+            Ticket(
+              id: 'picked-t1',
+              title: 'Bilhete Via Picker',
+              startContest: 550,
+              contestCount: 1,
+              games: [
+                TicketGame(id: 'picked-g1', numbers: const [1, 2, 3, 4, 5, 6]),
+              ],
+              amountPaid: 6.0,
+              createdAt: DateTime.utc(2025, 5, 1),
+            ),
+          ],
+          favorites: const [],
+          manualDraws: const [],
+          settings: const {
+            SettingsRepository.simpleBetPriceKey: '8.0',
+          },
+          exportedAt: DateTime.utc(2025, 5, 2),
+        );
+
+        final fakeFilePicker = _FakeFilePickerService(pickedContent: backupJson);
+        final financeViewModel = FinanceViewModel(
+          ticketRepository: ticketRepository,
+          drawRepository: drawRepository,
+        );
+        final settingsViewModel = SettingsViewModel(
+          ticketRepository: ticketRepository,
+          favoriteGameRepository: favoriteRepository,
+          drawRepository: drawRepository,
+          settingsRepository: settingsRepository,
+        );
+        final appUpdateService = AppUpdateService(
+          platform: const _FakeNonAndroidUpdatePlatform(),
+        );
+        final appUpdateViewModel = AppUpdateViewModel(
+          appUpdateService: appUpdateService,
+        );
+        addTearDown(() {
+          financeViewModel.dispose();
+          settingsViewModel.dispose();
+          appUpdateViewModel.dispose();
+          appUpdateService.close();
+        });
+
+        await tester.pumpWidget(
+          wrapView(
+            FinanceSettingsView(
+              financeViewModel: financeViewModel,
+              settingsViewModel: settingsViewModel,
+              appUpdateViewModel: appUpdateViewModel,
+              filePickerService: fakeFilePicker,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final importButton = find.text('Restaurar backup (.json)');
+        await tester.ensureVisible(importButton);
+        await tester.tap(importButton);
+        await tester.pumpAndSettle();
+
+        expect(fakeFilePicker.lastPickDialogTitle, 'Restaurar backup JSON');
+        expect(fakeFilePicker.lastPickAllowedExtensions, ['json']);
+        expect(fakeFilePicker.lastPickAllowMalformed, isFalse);
+        expect(find.textContaining('Backup restaurado'), findsOneWidget);
+        expect(settingsViewModel.simpleBetPrice, 8.0);
+
+        final exportJsonButton = find.text('Exportar backup (.json)');
+        await tester.ensureVisible(exportJsonButton);
+        await tester.tap(exportJsonButton);
+        await tester.pumpAndSettle();
+
+        expect(fakeFilePicker.lastSaveFileName, 'mega-sena-backup.json');
+        expect(fakeFilePicker.lastSaveAllowedExtensions, ['json']);
+        expect(fakeFilePicker.lastSavedContent, contains('picked-t1'));
+        expect(
+          find.text('Backup JSON exportado com sucesso.'),
+          findsOneWidget,
+        );
+
+        final exportCsvButton = find.text('Exportar bilhetes (.csv)');
+        await tester.ensureVisible(exportCsvButton);
+        await tester.tap(exportCsvButton);
+        await tester.pumpAndSettle();
+
+        expect(fakeFilePicker.lastSaveFileName, 'mega-sena-bilhetes.csv');
+        expect(fakeFilePicker.lastSaveAllowedExtensions, ['csv']);
+        expect(fakeFilePicker.lastSavedContent, contains('Bilhete Via Picker'));
+        expect(find.text('Arquivo CSV exportado com sucesso.'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'trata cancelamento e erro do FilePickerService sem alterar dados',
+      (tester) async {
+        final fakeFilePicker = _FakeFilePickerService(
+          pickedContent: null,
+          saveResult: null,
+        );
+        final financeViewModel = FinanceViewModel(
+          ticketRepository: ticketRepository,
+          drawRepository: drawRepository,
+        );
+        final settingsViewModel = SettingsViewModel(
+          ticketRepository: ticketRepository,
+          favoriteGameRepository: favoriteRepository,
+          drawRepository: drawRepository,
+          settingsRepository: settingsRepository,
+        );
+        final appUpdateService = AppUpdateService(
+          platform: const _FakeNonAndroidUpdatePlatform(),
+        );
+        final appUpdateViewModel = AppUpdateViewModel(
+          appUpdateService: appUpdateService,
+        );
+        addTearDown(() {
+          financeViewModel.dispose();
+          settingsViewModel.dispose();
+          appUpdateViewModel.dispose();
+          appUpdateService.close();
+        });
+
+        await tester.pumpWidget(
+          wrapView(
+            FinanceSettingsView(
+              financeViewModel: financeViewModel,
+              settingsViewModel: settingsViewModel,
+              appUpdateViewModel: appUpdateViewModel,
+              filePickerService: fakeFilePicker,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Cancelamentos (retorno null) não exibem status nem erro
+        final importButton = find.text('Restaurar backup (.json)');
+        await tester.ensureVisible(importButton);
+        await tester.tap(importButton);
+        await tester.pumpAndSettle();
+        expect(settingsViewModel.statusMessage, isNull);
+        expect(settingsViewModel.errorMessage, isNull);
+
+        final exportJsonButton = find.text('Exportar backup (.json)');
+        await tester.ensureVisible(exportJsonButton);
+        await tester.tap(exportJsonButton);
+        await tester.pumpAndSettle();
+        expect(settingsViewModel.statusMessage, isNull);
+        expect(settingsViewModel.errorMessage, isNull);
+
+        final exportCsvButton = find.text('Exportar bilhetes (.csv)');
+        await tester.ensureVisible(exportCsvButton);
+        await tester.tap(exportCsvButton);
+        await tester.pumpAndSettle();
+        expect(settingsViewModel.statusMessage, isNull);
+        expect(settingsViewModel.errorMessage, isNull);
+
+        // Erros lançados pelo FilePickerService exibem banner de erro
+        fakeFilePicker.errorToThrow = StateError('falha de disco');
+
+        await tester.ensureVisible(importButton);
+        await tester.tap(importButton);
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Erro ao abrir arquivo de backup: Bad state: falha de disco'),
+          findsOneWidget,
+        );
+
+        await tester.ensureVisible(exportJsonButton);
+        await tester.tap(exportJsonButton);
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Erro ao exportar backup JSON: Bad state: falha de disco'),
+          findsOneWidget,
+        );
+
+        await tester.ensureVisible(exportCsvButton);
+        await tester.tap(exportCsvButton);
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Erro ao exportar CSV: Bad state: falha de disco'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'desmontar view durante importação e exportação assíncronas pendentes não lança erro e preserva statusMessage',
+      (tester) async {
+        const backupService = BackupService();
+        final backupJson = backupService.exportToJson(
+          tickets: [
+            Ticket(
+              id: 'unmount-t1',
+              title: 'Bilhete Após Desmontar',
+              startContest: 600,
+              contestCount: 1,
+              games: [
+                TicketGame(id: 'unmount-g1', numbers: const [1, 2, 3, 4, 5, 6]),
+              ],
+              amountPaid: 6.0,
+              createdAt: DateTime.utc(2025, 6, 1),
+            ),
+          ],
+          favorites: const [],
+          manualDraws: const [],
+          settings: const {
+            SettingsRepository.simpleBetPriceKey: '9.5',
+          },
+          exportedAt: DateTime.utc(2025, 6, 2),
+        );
+
+        // 1. Desmonta enquanto restoreFromBackupJson ainda está pendente (via Provider<FilePickerService>)
+        final replaceCompleter = Completer<void>();
+        final controlledTicketRepo = _ControlledTicketRepository(
+          db,
+          replaceCompleter: replaceCompleter,
+        );
+        final fakeFilePicker = _FakeFilePickerService(pickedContent: backupJson);
+        final financeViewModel = FinanceViewModel(
+          ticketRepository: ticketRepository,
+          drawRepository: drawRepository,
+        );
+        final settingsViewModel = SettingsViewModel(
+          ticketRepository: controlledTicketRepo,
+          favoriteGameRepository: favoriteRepository,
+          drawRepository: drawRepository,
+          settingsRepository: settingsRepository,
+        );
+        final appUpdateService = AppUpdateService(
+          platform: const _FakeNonAndroidUpdatePlatform(),
+        );
+        final appUpdateViewModel = AppUpdateViewModel(
+          appUpdateService: appUpdateService,
+        );
+        addTearDown(() {
+          financeViewModel.dispose();
+          settingsViewModel.dispose();
+          appUpdateViewModel.dispose();
+          appUpdateService.close();
+        });
+
+        await tester.pumpWidget(
+          Provider<FilePickerService>.value(
+            value: fakeFilePicker,
+            child: wrapView(
+              FinanceSettingsView(
+                financeViewModel: financeViewModel,
+                settingsViewModel: settingsViewModel,
+                appUpdateViewModel: appUpdateViewModel,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final importButton = find.text('Restaurar backup (.json)');
+        await tester.ensureVisible(importButton);
+        await tester.tap(importButton);
+        await tester.pump();
+
+        expect(settingsViewModel.isBusy, isTrue);
+
+        // Desmonta a árvore antes da conclusão da restauração
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+
+        replaceCompleter.complete();
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(settingsViewModel.errorMessage, isNull);
+        expect(settingsViewModel.statusMessage, contains('Backup restaurado'));
+        expect(settingsViewModel.simpleBetPrice, 9.5);
+
+        // 2. Desmonta durante buildBackupJson antes de abrir saveTextFile
+        final getAllCompleter = Completer<List<Ticket>>();
+        final exportControlledRepo = _ControlledTicketRepository(
+          db,
+          getAllCompleter: getAllCompleter,
+        );
+        final exportSettingsViewModel = SettingsViewModel(
+          ticketRepository: exportControlledRepo,
+          favoriteGameRepository: favoriteRepository,
+          drawRepository: drawRepository,
+          settingsRepository: settingsRepository,
+        );
+        addTearDown(exportSettingsViewModel.dispose);
+
+        final exportPicker = _FakeFilePickerService();
+        await tester.pumpWidget(
+          Provider<FilePickerService>.value(
+            value: exportPicker,
+            child: wrapView(
+              FinanceSettingsView(
+                financeViewModel: financeViewModel,
+                settingsViewModel: exportSettingsViewModel,
+                appUpdateViewModel: appUpdateViewModel,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final exportJsonButton = find.text('Exportar backup (.json)');
+        await tester.ensureVisible(exportJsonButton);
+        await tester.tap(exportJsonButton);
+        await tester.pump();
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+
+        getAllCompleter.complete(const []);
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(exportPicker.saveCallCount, 0);
+
+        // 3. Desmonta enquanto pickTextFile ainda está pendente e conclui após desmontagem
+        final pickCompleter = Completer<String?>();
+        final delayedPicker = _FakeFilePickerService(
+          pickCompleter: pickCompleter,
+        );
+        final delayedPickSettingsVm = SettingsViewModel(
+          ticketRepository: ticketRepository,
+          favoriteGameRepository: favoriteRepository,
+          drawRepository: drawRepository,
+          settingsRepository: settingsRepository,
+        );
+        addTearDown(delayedPickSettingsVm.dispose);
+
+        await tester.pumpWidget(
+          Provider<FilePickerService>.value(
+            value: delayedPicker,
+            child: wrapView(
+              FinanceSettingsView(
+                financeViewModel: financeViewModel,
+                settingsViewModel: delayedPickSettingsVm,
+                appUpdateViewModel: appUpdateViewModel,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(find.text('Restaurar backup (.json)'));
+        await tester.tap(find.text('Restaurar backup (.json)'));
+        await tester.pump();
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+
+        pickCompleter.complete(backupJson);
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(delayedPickSettingsVm.errorMessage, isNull);
+        expect(delayedPickSettingsVm.statusMessage, contains('Backup restaurado'));
+      },
+    );
 
     testWidgets(
       'fluxo de atualização in-app em 400x800 sem overflow',
@@ -526,17 +1003,34 @@ void main() {
           platform: fakePlatform,
         );
 
-        final viewModel = FinanceSettingsViewModel(
+        final financeViewModel = FinanceViewModel(
           ticketRepository: ticketRepository,
           drawRepository: drawRepository,
+        );
+        final settingsViewModel = SettingsViewModel(
+          ticketRepository: ticketRepository,
           favoriteGameRepository: favoriteRepository,
+          drawRepository: drawRepository,
           settingsRepository: settingsRepository,
+        );
+        final appUpdateViewModel = AppUpdateViewModel(
           appUpdateService: updateService,
         );
-        addTearDown(viewModel.dispose);
+        addTearDown(() {
+          financeViewModel.dispose();
+          settingsViewModel.dispose();
+          appUpdateViewModel.dispose();
+          updateService.close();
+        });
 
         await tester.pumpWidget(
-          wrapView(FinanceSettingsView(viewModel: viewModel)),
+          wrapView(
+            FinanceSettingsView(
+              financeViewModel: financeViewModel,
+              settingsViewModel: settingsViewModel,
+              appUpdateViewModel: appUpdateViewModel,
+            ),
+          ),
         );
         await tester.pumpAndSettle();
 
@@ -557,7 +1051,7 @@ void main() {
         final downloadButton = find.text('Baixar e instalar atualização');
         await tester.ensureVisible(downloadButton);
         await tester.pumpAndSettle();
-        await tester.runAsync(() => viewModel.downloadAndInstallUpdate());
+        await tester.runAsync(() => appUpdateViewModel.downloadAndInstallUpdate());
         await tester.pumpAndSettle();
 
         expect(find.text('Abrir permissões do Android'), findsOneWidget);
