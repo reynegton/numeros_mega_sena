@@ -94,11 +94,11 @@ Acesse a página de [**Releases**](https://github.com/reynegton/numeros_mega_sen
 - Após instalado, novas versões podem ser verificadas em **Financeiro → Atualizações do aplicativo**.
 
 ### Linux (Flatpak)
-- Baixe **`io.github.reynegton.NumerosMegaSena-x86_64.flatpak`** e instale para o usuário atual:
+- Baixe **`io.github.reynegton.numeros_mega_sena-x86_64.flatpak`** e instale para o usuário atual:
 
 ```bash
-flatpak install --user io.github.reynegton.NumerosMegaSena-x86_64.flatpak
-flatpak run io.github.reynegton.NumerosMegaSena
+flatpak install --user io.github.reynegton.numeros_mega_sena-x86_64.flatpak
+flatpak run io.github.reynegton.numeros_mega_sena
 ```
 
 Para detalhes de empacotamento e submissão ao Flathub, consulte [docs/FLATHUB.md](docs/FLATHUB.md).
@@ -159,7 +159,7 @@ python3 scripts/generate-flathub-sources.py --check
 ## CI/CD (GitHub Actions)
 
 - **Build Android** ([`.github/workflows/android-build.yml`](.github/workflows/android-build.yml)): executa `flutter analyze`, `flutter test`, assina o APK de release com keystore fixa via secrets (`ANDROID_KEYSTORE_*`), gera o artefato `mega-sena-conferencia-android-apk` e publica automaticamente nas **Releases** em tags `v*` (com `--build-name` e `--build-number` derivados da tag).
-- **Build Linux Flatpak** ([`.github/workflows/linux-flatpak.yml`](.github/workflows/linux-flatpak.yml)): valida sincronismo de `pubspec-sources.json`, compila o Flatpak offline em sandbox (`flatpak-builder --sandbox`), roda `appstreamcli` / `flatpak-builder-lint`, gera o bundle `io.github.reynegton.NumerosMegaSena-x86_64.flatpak` e publica nas **Releases** em tags `v*`.
+- **Build Linux Flatpak** ([`.github/workflows/linux-flatpak.yml`](.github/workflows/linux-flatpak.yml)): valida sincronismo de `pubspec-sources.json`, compila o Flatpak offline em sandbox (`flatpak-builder --sandbox`), roda `appstreamcli` / `flatpak-builder-lint`, gera o bundle `io.github.reynegton.numeros_mega_sena-x86_64.flatpak` e publica nas **Releases** em tags `v*`.
 
 ---
 

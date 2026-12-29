@@ -2,8 +2,8 @@
 Name=Mega-Sena Conferência
 Comment=Cadastro e conferência de jogos da Mega-Sena
 Exec=mega_sena_conferencia
-Icon=io.github.reynegton.NumerosMegaSena
-StartupWMClass=io.github.reynegton.NumerosMegaSena
+Icon=io.github.reynegton.numeros_mega_sena
+StartupWMClass=io.github.reynegton.numeros_mega_sena
 Terminal=false
 Type=Application
 Categories=Utility;Finance;

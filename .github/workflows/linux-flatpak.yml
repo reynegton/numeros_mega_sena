@@ -22,7 +22,7 @@ jobs:
   build-flatpak:
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
       options: --privileged
 
     steps:
@@ -42,7 +42,7 @@ jobs:
           mkdir -p /var/lib/dbus && ( [ -s /var/lib/dbus/machine-id ] || dbus-uuidgen > /var/lib/dbus/machine-id || true )
           python3 -c '
           from pathlib import Path
-          s = Path("linux/flatpak/io.github.reynegton.NumerosMegaSena.yml").read_text(encoding="utf-8")
+          s = Path("linux/flatpak/io.github.reynegton.numeros_mega_sena.yml").read_text(encoding="utf-8")
           s = s.replace("path: ../..", "path: .", 1)
           s = s.replace("- pubspec-sources.json", "- linux/flatpak/pubspec-sources.json", 1)
           Path(".flatpak-ci-manifest.yml").write_text(s, encoding="utf-8")
@@ -51,16 +51,16 @@ jobs:
           rm -f .flatpak-ci-manifest.yml
 
       - name: Generate Flatpak bundle
-        run: flatpak build-bundle /tmp/fb-repo io.github.reynegton.NumerosMegaSena-x86_64.flatpak io.github.reynegton.NumerosMegaSena
+        run: flatpak build-bundle /tmp/fb-repo io.github.reynegton.numeros_mega_sena-x86_64.flatpak io.github.reynegton.numeros_mega_sena
 
       - name: Validate AppStream and flatpak-builder-lint
         run: |
-          appstreamcli validate --pedantic --no-net linux/flatpak/io.github.reynegton.NumerosMegaSena.metainfo.xml || true
+          appstreamcli validate --pedantic --no-net linux/flatpak/io.github.reynegton.numeros_mega_sena.metainfo.xml || true
           if command -v flatpak-builder-lint >/dev/null 2>&1; then
             echo "=== LINT MANIFEST ==="
-            flatpak-builder-lint manifest linux/flatpak/io.github.reynegton.NumerosMegaSena.yml || true
+            flatpak-builder-lint manifest linux/flatpak/io.github.reynegton.numeros_mega_sena.yml || true
             echo "=== LINT APPSTREAM ==="
-            flatpak-builder-lint appstream linux/flatpak/io.github.reynegton.NumerosMegaSena.metainfo.xml || true
+            flatpak-builder-lint appstream linux/flatpak/io.github.reynegton.numeros_mega_sena.metainfo.xml || true
             echo "=== LINT REPO ==="
             flatpak-builder-lint repo /tmp/fb-repo || true
           else
@@ -71,12 +71,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: mega-sena-conferencia-linux-flatpak
-          path: io.github.reynegton.NumerosMegaSena-x86_64.flatpak
+          path: io.github.reynegton.numeros_mega_sena-x86_64.flatpak
           retention-days: 30
 
       - name: Publish Flatpak to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: io.github.reynegton.NumerosMegaSena-x86_64.flatpak
+          files: io.github.reynegton.numeros_mega_sena-x86_64.flatpak
           generate_release_notes: true

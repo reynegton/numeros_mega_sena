@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.reynegton.NumerosMegaSena</id>
+  <id>io.github.reynegton.numeros_mega_sena</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
   <name>Mega-Sena Conferência</name>
@@ -20,7 +20,7 @@
   <developer id="io.github.reynegton">
     <name>reynegton</name>
   </developer>
-  <launchable type="desktop-id">io.github.reynegton.NumerosMegaSena.desktop</launchable>
+  <launchable type="desktop-id">io.github.reynegton.numeros_mega_sena.desktop</launchable>
   <url type="homepage">https://github.com/reynegton/numeros_mega_sena</url>
   <url type="bugtracker">https://github.com/reynegton/numeros_mega_sena/issues</url>
   <url type="vcs-browser">https://github.com/reynegton/numeros_mega_sena</url>
@@ -37,6 +37,20 @@
     <color type="primary" scheme_preference="light">#209869</color>
     <color type="primary" scheme_preference="dark">#136B44</color>
   </branding>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Tela inicial no tema claro</caption>
+      <image>https://raw.githubusercontent.com/reynegton/numeros_mega_sena/38d1da3f3b734b8c06506e98b580f59e83cec3a7/docs/screenshots/desktop-dashboard-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Tela inicial no tema escuro</caption>
+      <image>https://raw.githubusercontent.com/reynegton/numeros_mega_sena/38d1da3f3b734b8c06506e98b580f59e83cec3a7/docs/screenshots/desktop-dashboard-dark.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Gerenciamento e conferência de bilhetes</caption>
+      <image>https://raw.githubusercontent.com/reynegton/numeros_mega_sena/38d1da3f3b734b8c06506e98b580f59e83cec3a7/docs/screenshots/desktop-tickets.png</image>
+    </screenshot>
+  </screenshots>
   <releases>
     <release version="1.1.0" date="2026-12-29">
       <description>
