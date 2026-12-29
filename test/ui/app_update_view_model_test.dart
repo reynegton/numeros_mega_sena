@@ -523,4 +523,138 @@ void main() {
       expect(spyClient.closeCount, 1);
     });
   });
+
+  group('AppUpdateViewModel - checkForUpdatesSilently e banner', () {
+    test(
+      'detecta atualização no Android, habilita banner, roda uma vez e permite dispensar',
+      () async {
+        var requestCount = 0;
+        final platform = _FakeAndroidUpdatePlatform(updatesDir: tempDir);
+        final client = MockClient((_) async {
+          requestCount++;
+          return http.Response(
+            jsonEncode({
+              'tag_name': 'v1.2.0',
+              'name': 'Versão 1.2.0',
+              'body': 'Novos recursos.',
+              'html_url':
+                  'https://github.com/reynegton/numeros_mega_sena/releases/tag/v1.2.0',
+              'assets': [
+                {
+                  'name': 'mega-sena-release.apk',
+                  'browser_download_url':
+                      'https://example.com/mega-sena-release.apk',
+                  'size': 256,
+                },
+              ],
+            }),
+            200,
+            headers: const {'content-type': 'application/json; charset=utf-8'},
+          );
+        });
+        final service = AppUpdateService(client: client, platform: platform);
+        final vm = AppUpdateViewModel(appUpdateService: service);
+        addTearDown(() {
+          vm.dispose();
+          service.close();
+        });
+
+        await vm.checkForUpdatesSilently();
+
+        expect(requestCount, 1);
+        expect(vm.hasAutoChecked, isTrue);
+        expect(vm.shouldShowUpdateBanner, isTrue);
+        expect(vm.updateCheckResult?.hasUpdate, isTrue);
+        expect(vm.updateError, isNull);
+        expect(vm.updateMessage, isNull);
+
+        await vm.checkForUpdatesSilently();
+
+        expect(requestCount, 1);
+
+        vm.dismissUpdateBanner();
+
+        expect(vm.isUpdateBannerDismissed, isTrue);
+        expect(vm.shouldShowUpdateBanner, isFalse);
+      },
+    );
+
+    test(
+      'permanece silencioso quando já está na versão mais recente',
+      () async {
+        final platform = _FakeAndroidUpdatePlatform(
+          updatesDir: tempDir,
+          appVersion: const AppVersionInfo(versionName: '1.2.0', versionCode: 2),
+        );
+        final client = MockClient((_) async {
+          return http.Response(
+            jsonEncode({
+              'tag_name': 'v1.2.0',
+              'name': 'v1.2.0',
+              'body': '',
+              'html_url':
+                  'https://github.com/reynegton/numeros_mega_sena/releases/tag/v1.2.0',
+              'assets': [],
+            }),
+            200,
+            headers: const {'content-type': 'application/json; charset=utf-8'},
+          );
+        });
+        final service = AppUpdateService(client: client, platform: platform);
+        final vm = AppUpdateViewModel(appUpdateService: service);
+        addTearDown(() {
+          vm.dispose();
+          service.close();
+        });
+
+        await vm.checkForUpdatesSilently();
+
+        expect(vm.shouldShowUpdateBanner, isFalse);
+        expect(vm.updateMessage, isNull);
+        expect(vm.updateError, isNull);
+      },
+    );
+
+    test('permanece silencioso em erro HTTP/rede', () async {
+      final platform = _FakeAndroidUpdatePlatform(updatesDir: tempDir);
+      final client = MockClient((_) async => http.Response('Server Error', 500));
+      final service = AppUpdateService(client: client, platform: platform);
+      final vm = AppUpdateViewModel(appUpdateService: service);
+      addTearDown(() {
+        vm.dispose();
+        service.close();
+      });
+
+      await vm.checkForUpdatesSilently();
+
+      expect(vm.isCheckingUpdate, isFalse);
+      expect(vm.shouldShowUpdateBanner, isFalse);
+      expect(vm.updateError, isNull);
+      expect(vm.updateMessage, isNull);
+    });
+
+    test('não faz requisição fora do Android', () async {
+      var requestCount = 0;
+      final platform = _FakeAndroidUpdatePlatform(
+        updatesDir: tempDir,
+        isAndroid: false,
+      );
+      final client = MockClient((_) async {
+        requestCount++;
+        return http.Response('Not Found', 404);
+      });
+      final service = AppUpdateService(client: client, platform: platform);
+      final vm = AppUpdateViewModel(appUpdateService: service);
+      addTearDown(() {
+        vm.dispose();
+        service.close();
+      });
+
+      await vm.checkForUpdatesSilently();
+
+      expect(requestCount, 0);
+      expect(vm.hasAutoChecked, isFalse);
+      expect(vm.shouldShowUpdateBanner, isFalse);
+    });
+  });
 }

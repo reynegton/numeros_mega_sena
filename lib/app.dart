@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -31,6 +33,7 @@ class MegaSenaApp extends StatefulWidget {
     this.backupService,
     this.appUpdateService,
     this.filePickerService,
+    this.autoCheckUpdatesOnStart = true,
   });
 
   final AppDatabase? database;
@@ -38,6 +41,7 @@ class MegaSenaApp extends StatefulWidget {
   final BackupService? backupService;
   final AppUpdateService? appUpdateService;
   final FilePickerService? filePickerService;
+  final bool autoCheckUpdatesOnStart;
 
   @override
   State<MegaSenaApp> createState() => _MegaSenaAppState();
@@ -170,9 +174,16 @@ class _MegaSenaAppState extends State<MegaSenaApp> {
           ),
         ),
         ChangeNotifierProvider<AppUpdateViewModel>(
-          create: (_) => AppUpdateViewModel(
-            appUpdateService: _appUpdateService,
-          ),
+          lazy: false,
+          create: (_) {
+            final viewModel = AppUpdateViewModel(
+              appUpdateService: _appUpdateService,
+            );
+            if (widget.autoCheckUpdatesOnStart) {
+              unawaited(viewModel.checkForUpdatesSilently());
+            }
+            return viewModel;
+          },
         ),
       ],
       child: StreamBuilder<String>(

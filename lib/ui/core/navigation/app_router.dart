@@ -14,9 +14,11 @@ import '../../features/history/view_models/history_check_view_model.dart';
 import '../../features/history/views/history_check_view.dart';
 import '../../features/settings/view_models/app_update_view_model.dart';
 import '../../features/settings/view_models/settings_view_model.dart';
+import '../../features/settings/views/settings_view.dart';
 import '../../features/tickets/view_models/tickets_view_model.dart';
 import '../../features/tickets/views/tickets_view.dart';
 import '../theme/app_tokens.dart';
+import '../widgets/app_banner.dart';
 
 /// Destinos de navegação principal do aplicativo.
 class _AppDestination {
@@ -61,6 +63,11 @@ const List<_AppDestination> _appDestinations = [
     label: 'Financeiro',
     icon: Icons.account_balance_wallet_outlined,
     selectedIcon: Icons.account_balance_wallet,
+  ),
+  _AppDestination(
+    label: 'Configurações',
+    icon: Icons.settings_outlined,
+    selectedIcon: Icons.settings,
   ),
 ];
 
@@ -135,8 +142,17 @@ GoRouter createAppRouter({String initialLocation = '/'}) {
             routes: [
               GoRoute(
                 path: '/financeiro',
-                builder: (context, state) => FinanceSettingsView(
+                builder: (context, state) => FinanceView(
                   financeViewModel: context.read<FinanceViewModel>(),
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/configuracoes',
+                builder: (context, state) => SettingsView(
                   settingsViewModel: context.read<SettingsViewModel>(),
                   appUpdateViewModel: context.read<AppUpdateViewModel>(),
                 ),
@@ -171,7 +187,7 @@ const List<_AppDestinationSection> _drawerSections = [
   ),
   _AppDestinationSection(
     title: 'GESTÃO',
-    indices: [5],
+    indices: [5, 6],
   ),
 ];
 
@@ -322,6 +338,63 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  Widget _buildShellContent(BuildContext context) {
+    final appUpdateViewModel = Provider.of<AppUpdateViewModel?>(
+      context,
+      listen: false,
+    );
+    if (appUpdateViewModel == null) return widget.navigationShell;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListenableBuilder(
+          listenable: appUpdateViewModel,
+          builder: (context, _) {
+            if (widget.navigationShell.currentIndex == 6 ||
+                !appUpdateViewModel.shouldShowUpdateBanner) {
+              return const SizedBox.shrink();
+            }
+
+            final version =
+                appUpdateViewModel.updateCheckResult?.latestRelease?.version;
+
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                AppSpacing.sm,
+                AppSpacing.md,
+                0,
+              ),
+              child: AppBanner(
+                tone: AppBannerTone.info,
+                icon: Icons.system_update_outlined,
+                message: version != null && version.isNotEmpty
+                    ? 'Nova versão v$version disponível.'
+                    : 'Nova atualização disponível.',
+                onDismiss: appUpdateViewModel.dismissUpdateBanner,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(0, 32),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    onPressed: () => _goToBranch(6),
+                    child: const Text('Ir para Configurações'),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+        Expanded(child: widget.navigationShell),
+      ],
+    );
+  }
+
   List<Widget> _buildDrawerChildren(
     BuildContext context, {
     required Widget header,
@@ -398,7 +471,7 @@ class _AppShellState extends State<AppShell> {
           ),
         ),
       ),
-      body: SafeArea(child: widget.navigationShell),
+      body: SafeArea(child: _buildShellContent(context)),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: colors.card,
@@ -552,7 +625,7 @@ class _AppShellState extends State<AppShell> {
               Expanded(
                 child: ColoredBox(
                   color: colors.canvas,
-                  child: SafeArea(child: widget.navigationShell),
+                  child: SafeArea(child: _buildShellContent(context)),
                 ),
               ),
             ],

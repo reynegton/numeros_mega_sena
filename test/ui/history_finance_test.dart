@@ -27,6 +27,7 @@ import 'package:mega_sena_conferencia/ui/features/history/view_models/history_ch
 import 'package:mega_sena_conferencia/ui/features/history/views/history_check_view.dart';
 import 'package:mega_sena_conferencia/ui/features/settings/view_models/app_update_view_model.dart';
 import 'package:mega_sena_conferencia/ui/features/settings/view_models/settings_view_model.dart';
+import 'package:mega_sena_conferencia/ui/features/settings/views/settings_view.dart';
 
 class _FakeLotteryApiService extends LotteryApiService {
   _FakeLotteryApiService({
@@ -365,7 +366,7 @@ void main() {
     });
   });
 
-  group('FinanceViewModel, SettingsViewModel, AppUpdateViewModel e FinanceSettingsView', () {
+  group('FinanceViewModel, SettingsViewModel, AppUpdateViewModel, FinanceView e SettingsView', () {
     testWidgets(
       'calcula balanço financeiro com filtros e exibe aviso de rateio pendente',
       (tester) async {
@@ -435,31 +436,12 @@ void main() {
           ticketRepository: ticketRepository,
           drawRepository: drawRepository,
         );
-        final settingsViewModel = SettingsViewModel(
-          ticketRepository: ticketRepository,
-          favoriteGameRepository: favoriteRepository,
-          drawRepository: drawRepository,
-          settingsRepository: settingsRepository,
-        );
-        final appUpdateService = AppUpdateService(
-          platform: const _FakeNonAndroidUpdatePlatform(),
-        );
-        final appUpdateViewModel = AppUpdateViewModel(
-          appUpdateService: appUpdateService,
-        );
-        addTearDown(() {
-          financeViewModel.dispose();
-          settingsViewModel.dispose();
-          appUpdateViewModel.dispose();
-          appUpdateService.close();
-        });
+        addTearDown(financeViewModel.dispose);
 
         await tester.pumpWidget(
           wrapView(
-            FinanceSettingsView(
+            FinanceView(
               financeViewModel: financeViewModel,
-              settingsViewModel: settingsViewModel,
-              appUpdateViewModel: appUpdateViewModel,
             ),
           ),
         );
@@ -471,11 +453,14 @@ void main() {
         expect(financeViewModel.summary.totalWon, 2200.0);
         expect(financeViewModel.summary.pendingPrizeConfirmations, 1);
 
+        expect(find.text('Financeiro'), findsOneWidget);
         expect(find.text('Balanço Financeiro'), findsOneWidget);
         expect(
           find.textContaining('aguardando rateio oficial'),
           findsOneWidget,
         );
+        expect(find.text('Preferências'), findsNothing);
+        expect(find.text('Backup e Exportação'), findsNothing);
         expect(find.text('Atualizações do aplicativo'), findsNothing);
 
         // Filtro Avulso
@@ -601,10 +586,6 @@ void main() {
         );
 
         final fakeFilePicker = _FakeFilePickerService(pickedContent: backupJson);
-        final financeViewModel = FinanceViewModel(
-          ticketRepository: ticketRepository,
-          drawRepository: drawRepository,
-        );
         final settingsViewModel = SettingsViewModel(
           ticketRepository: ticketRepository,
           favoriteGameRepository: favoriteRepository,
@@ -618,7 +599,6 @@ void main() {
           appUpdateService: appUpdateService,
         );
         addTearDown(() {
-          financeViewModel.dispose();
           settingsViewModel.dispose();
           appUpdateViewModel.dispose();
           appUpdateService.close();
@@ -626,8 +606,7 @@ void main() {
 
         await tester.pumpWidget(
           wrapView(
-            FinanceSettingsView(
-              financeViewModel: financeViewModel,
+            SettingsView(
               settingsViewModel: settingsViewModel,
               appUpdateViewModel: appUpdateViewModel,
               filePickerService: fakeFilePicker,
@@ -635,6 +614,9 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+
+        expect(find.text('Balanço Financeiro'), findsNothing);
+        expect(find.text('Atualizações do aplicativo'), findsNothing);
 
         final importButton = find.text('Restaurar backup (.json)');
         await tester.ensureVisible(importButton);
@@ -679,10 +661,6 @@ void main() {
           pickedContent: null,
           saveResult: null,
         );
-        final financeViewModel = FinanceViewModel(
-          ticketRepository: ticketRepository,
-          drawRepository: drawRepository,
-        );
         final settingsViewModel = SettingsViewModel(
           ticketRepository: ticketRepository,
           favoriteGameRepository: favoriteRepository,
@@ -696,7 +674,6 @@ void main() {
           appUpdateService: appUpdateService,
         );
         addTearDown(() {
-          financeViewModel.dispose();
           settingsViewModel.dispose();
           appUpdateViewModel.dispose();
           appUpdateService.close();
@@ -704,8 +681,7 @@ void main() {
 
         await tester.pumpWidget(
           wrapView(
-            FinanceSettingsView(
-              financeViewModel: financeViewModel,
+            SettingsView(
               settingsViewModel: settingsViewModel,
               appUpdateViewModel: appUpdateViewModel,
               filePickerService: fakeFilePicker,
@@ -798,10 +774,6 @@ void main() {
           replaceCompleter: replaceCompleter,
         );
         final fakeFilePicker = _FakeFilePickerService(pickedContent: backupJson);
-        final financeViewModel = FinanceViewModel(
-          ticketRepository: ticketRepository,
-          drawRepository: drawRepository,
-        );
         final settingsViewModel = SettingsViewModel(
           ticketRepository: controlledTicketRepo,
           favoriteGameRepository: favoriteRepository,
@@ -815,7 +787,6 @@ void main() {
           appUpdateService: appUpdateService,
         );
         addTearDown(() {
-          financeViewModel.dispose();
           settingsViewModel.dispose();
           appUpdateViewModel.dispose();
           appUpdateService.close();
@@ -825,8 +796,7 @@ void main() {
           Provider<FilePickerService>.value(
             value: fakeFilePicker,
             child: wrapView(
-              FinanceSettingsView(
-                financeViewModel: financeViewModel,
+              SettingsView(
                 settingsViewModel: settingsViewModel,
                 appUpdateViewModel: appUpdateViewModel,
               ),
@@ -873,8 +843,7 @@ void main() {
           Provider<FilePickerService>.value(
             value: exportPicker,
             child: wrapView(
-              FinanceSettingsView(
-                financeViewModel: financeViewModel,
+              SettingsView(
                 settingsViewModel: exportSettingsViewModel,
                 appUpdateViewModel: appUpdateViewModel,
               ),
@@ -914,8 +883,7 @@ void main() {
           Provider<FilePickerService>.value(
             value: delayedPicker,
             child: wrapView(
-              FinanceSettingsView(
-                financeViewModel: financeViewModel,
+              SettingsView(
                 settingsViewModel: delayedPickSettingsVm,
                 appUpdateViewModel: appUpdateViewModel,
               ),
@@ -1003,10 +971,6 @@ void main() {
           platform: fakePlatform,
         );
 
-        final financeViewModel = FinanceViewModel(
-          ticketRepository: ticketRepository,
-          drawRepository: drawRepository,
-        );
         final settingsViewModel = SettingsViewModel(
           ticketRepository: ticketRepository,
           favoriteGameRepository: favoriteRepository,
@@ -1017,7 +981,6 @@ void main() {
           appUpdateService: updateService,
         );
         addTearDown(() {
-          financeViewModel.dispose();
           settingsViewModel.dispose();
           appUpdateViewModel.dispose();
           updateService.close();
@@ -1025,8 +988,7 @@ void main() {
 
         await tester.pumpWidget(
           wrapView(
-            FinanceSettingsView(
-              financeViewModel: financeViewModel,
+            SettingsView(
               settingsViewModel: settingsViewModel,
               appUpdateViewModel: appUpdateViewModel,
             ),

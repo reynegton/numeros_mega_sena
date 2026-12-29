@@ -18,6 +18,8 @@ class AppUpdateViewModel extends ChangeNotifier {
   bool _disposed = false;
   String _currentAppVersion = '1.0.0';
   bool _isCheckingUpdate = false;
+  bool _hasAutoChecked = false;
+  bool _isUpdateBannerDismissed = false;
   bool _isDownloadingUpdate = false;
   double? _updateDownloadProgress;
   int _downloadedBytes = 0;
@@ -32,6 +34,12 @@ class AppUpdateViewModel extends ChangeNotifier {
   bool get isAndroidUpdaterSupported =>
       _appUpdateService.isAndroidInstallerSupported;
   bool get isCheckingUpdate => _isCheckingUpdate;
+  bool get hasAutoChecked => _hasAutoChecked;
+  bool get isUpdateBannerDismissed => _isUpdateBannerDismissed;
+  bool get shouldShowUpdateBanner =>
+      isAndroidUpdaterSupported &&
+      !_isUpdateBannerDismissed &&
+      (_updateCheckResult?.hasUpdate ?? false);
   bool get isDownloadingUpdate => _isDownloadingUpdate;
   double? get updateDownloadProgress => _updateDownloadProgress;
   int get downloadedBytes => _downloadedBytes;
@@ -80,6 +88,35 @@ class AppUpdateViewModel extends ChangeNotifier {
       _isCheckingUpdate = false;
       _safeNotify();
     }
+  }
+
+  Future<void> checkForUpdatesSilently() async {
+    if (!isAndroidUpdaterSupported || _hasAutoChecked) return;
+    if (_isCheckingUpdate || _isDownloadingUpdate) {
+      _hasAutoChecked = true;
+      return;
+    }
+
+    _hasAutoChecked = true;
+    _isCheckingUpdate = true;
+    _safeNotify();
+
+    try {
+      final result = await _appUpdateService.checkForUpdate();
+      _currentAppVersion = result.currentVersion;
+      _updateCheckResult = result;
+    } catch (_) {
+      // Falha silenciosa: não exibe erro nem mensagem na verificação automática.
+    } finally {
+      _isCheckingUpdate = false;
+      _safeNotify();
+    }
+  }
+
+  void dismissUpdateBanner() {
+    if (_isUpdateBannerDismissed) return;
+    _isUpdateBannerDismissed = true;
+    _safeNotify();
   }
 
   Future<void> downloadAndInstallUpdate() async {
