@@ -4,7 +4,7 @@ Este guia documenta como instalar o pacote Flatpak gerado pelo CI no Fedora Silv
 
 ## Arquivos do manifesto
 
-- `linux/flatpak/io.github.reynegton.numeros_mega_sena.yml` — manifesto Flatpak offline baseado em `org.gnome.Platform` / `org.gnome.Sdk` `51` com a extensão `org.freedesktop.Sdk.Extension.llvm21` (`25.08`).
+- `linux/flatpak/io.github.reynegton.numeros_mega_sena.yml` — manifesto Flatpak offline baseado em `org.gnome.Platform` / `org.gnome.Sdk` `51` com a extensão `org.freedesktop.Sdk.Extension.llvm22` (`26.08`).
 - `linux/flatpak/pubspec-sources.json` — lista de arquivos `.tar.gz` e hashes SHA-256 dos pacotes `hosted` de `https://pub.dev`, gerada a partir de `pubspec.lock`.
 - `scripts/generate-flathub-sources.py` — gerador em Python 3 puro (sem dependências externas) para atualizar e validar `pubspec-sources.json`.
 - `linux/flatpak/io.github.reynegton.numeros_mega_sena.desktop` — entrada de menu XDG.

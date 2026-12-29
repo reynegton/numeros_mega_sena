@@ -3,7 +3,7 @@ runtime: org.gnome.Platform
 runtime-version: '51'
 sdk: org.gnome.Sdk
 sdk-extensions:
-  - org.freedesktop.Sdk.Extension.llvm21
+  - org.freedesktop.Sdk.Extension.llvm22
 command: mega_sena_conferencia
 
 finish-args:
@@ -17,8 +17,8 @@ modules:
   - name: numeros-mega-sena
     buildsystem: simple
     build-options:
-      append-path: /usr/lib/sdk/llvm21/bin:/run/build/numeros-mega-sena/flutter/bin:/run/build/numeros-mega-sena/flutter/bin/cache/dart-sdk/bin
-      prepend-ld-library-path: /usr/lib/sdk/llvm21/lib
+      append-path: /usr/lib/sdk/llvm22/bin:/run/build/numeros-mega-sena/flutter/bin:/run/build/numeros-mega-sena/flutter/bin/cache/dart-sdk/bin
+      prepend-ld-library-path: /usr/lib/sdk/llvm22/lib
       env:
         PUB_CACHE: /run/build/numeros-mega-sena/.pub-cache
         FLUTTER_SUPPRESS_ANALYTICS: 'true'

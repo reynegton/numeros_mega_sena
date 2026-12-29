@@ -32,10 +32,10 @@ jobs:
       - name: Verify Flathub pubspec sources are in sync
         run: python3 scripts/generate-flathub-sources.py --check
 
-      - name: Install LLVM 21 SDK extension
+      - name: Install LLVM 22 SDK extension
         run: |
           flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install -y --noninteractive flathub org.freedesktop.Sdk.Extension.llvm21//25.08
+          flatpak install -y --noninteractive flathub org.freedesktop.Sdk.Extension.llvm22//26.08
 
       - name: Build Flatpak offline in sandbox
         run: |
