@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../formatters/brl_formatter.dart';
+import '../theme/app_tokens.dart';
 
 enum BallState { normal, matched, manual, drawn }
 
@@ -19,32 +20,39 @@ class NumberBall extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
+    final colorScheme = Theme.of(context).colorScheme;
+    final colors = AppColors.of(context);
 
-    final (background, foreground, border) = switch (state) {
+    final (background, foreground, border, shadows) = switch (state) {
       BallState.normal => (
-          colorScheme.surfaceContainerHighest,
+          colors.subtleSurface,
           colorScheme.onSurface,
-          colorScheme.outlineVariant,
+          colors.border,
+          const <BoxShadow>[],
         ),
       BallState.matched => (
-          colorScheme.primary,
+          colors.positive,
           colorScheme.onPrimary,
-          colorScheme.primary,
+          colors.positive,
+          <BoxShadow>[
+            BoxShadow(
+              color: colors.positive.withValues(alpha: 0.22),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
       BallState.manual => (
-          isDark ? const Color(0xFF1F5F8B) : const Color(0xFFD6EAFB),
-          isDark ? Colors.white : const Color(0xFF0B3C5D),
-          isDark ? const Color(0xFF4B9CD3) : const Color(0xFF1F5F8B),
+          colors.manualContainer,
+          colors.onManualContainer,
+          colors.manual.withValues(alpha: 0.55),
+          const <BoxShadow>[],
         ),
       BallState.drawn => (
-          isDark ? colorScheme.secondaryContainer : colorScheme.primaryContainer,
-          isDark
-              ? colorScheme.onSecondaryContainer
-              : colorScheme.onPrimaryContainer,
-          colorScheme.primary.withValues(alpha: 0.45),
+          colors.positiveContainer,
+          colors.onPositiveContainer,
+          colors.positive.withValues(alpha: 0.45),
+          const <BoxShadow>[],
         ),
     };
 
@@ -57,7 +65,8 @@ class NumberBall extends StatelessWidget {
       decoration: BoxDecoration(
         color: background,
         shape: BoxShape.circle,
-        border: Border.all(color: border, width: 1.2),
+        border: Border.all(color: border, width: 1),
+        boxShadow: shadows.isEmpty ? null : shadows,
       ),
       child: Text(
         BrlFormatter.formatBall(number),

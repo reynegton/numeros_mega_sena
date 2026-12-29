@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/theme/app_tokens.dart';
+
 /// Card de cabeçalho exibindo o status do cache histórico local e ação de sincronização.
 class CacheHeaderCard extends StatelessWidget {
   const CacheHeaderCard({
@@ -17,59 +19,108 @@ class CacheHeaderCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final colors = AppColors.of(context);
+    final hasCache = historyCount > 0;
+
+    final iconBadge = Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: hasCache ? colors.positiveContainer : colors.subtleSurface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(
+          color: hasCache
+              ? colors.positive.withValues(alpha: 0.28)
+              : colors.border,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.storage_outlined,
+        size: 20,
+        color: hasCache ? colors.onPositiveContainer : colors.textMuted,
+      ),
+    );
+
+    final statusText = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'Cache histórico local',
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+            color: colorScheme.onSurface,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          '$historyCount concurso(s) disponíveis offline',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.textMuted,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+
+    final syncButton = FilledButton.tonalIcon(
+      onPressed: isSyncing ? null : onSync,
+      icon: isSyncing
+          ? const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.sync, size: 18),
+      label: Text(
+        isSyncing ? 'Sincronizando...' : 'Sincronizar histórico completo',
+      ),
+    );
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            Row(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final maxWidth = constraints.hasBoundedWidth
+                ? constraints.maxWidth
+                : MediaQuery.sizeOf(context).width;
+            final isWide = maxWidth >= 520;
+
+            if (isWide) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  iconBadge,
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(child: statusText),
+                  const SizedBox(width: AppSpacing.lg),
+                  syncButton,
+                ],
+              );
+            }
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.storage_outlined, color: colorScheme.primary),
-                const SizedBox(width: 12),
-                Flexible(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Cache histórico local',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      Text(
-                        '$historyCount concurso(s) disponíveis offline',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    iconBadge,
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(child: statusText),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: syncButton,
                 ),
               ],
-            ),
-            FilledButton.tonalIcon(
-              onPressed: isSyncing ? null : onSync,
-              icon: isSyncing
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.sync),
-              label: Text(
-                isSyncing
-                    ? 'Sincronizando...'
-                    : 'Sincronizar histórico completo',
-              ),
-            ),
-          ],
+            );
+          },
         ),
       ),
     );

@@ -129,4 +129,67 @@ void main() {
     final sorted = List<int>.from(current)..sort();
     expect(current, sorted);
   });
+
+  testWidgets('exibe grade 10x6 em larguras >= 460px', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 500,
+              child: VolanteGrid(
+                selectedNumbers: const {1, 10, 11},
+                onChanged: (_) {},
+                title: 'Volante',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final y01 = tester.getCenter(find.text('01')).dy;
+    final y10 = tester.getCenter(find.text('10')).dy;
+    final y11 = tester.getCenter(find.text('11')).dy;
+    final y60 = tester.getCenter(find.text('60')).dy;
+
+    expect(y01, closeTo(y10, 0.1));
+    expect(y11, greaterThan(y01));
+    expect(y60, greaterThan(y11));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('exibe grade 6x10 em largura estreita de 320px sem overflow', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: SizedBox(
+              width: 288,
+              child: VolanteGrid(
+                selectedNumbers: const {1, 6, 7},
+                onChanged: (_) {},
+                title: 'Volante compacto',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final y01 = tester.getCenter(find.text('01')).dy;
+    final y06 = tester.getCenter(find.text('06')).dy;
+    final y07 = tester.getCenter(find.text('07')).dy;
+    final y60 = tester.getCenter(find.text('60')).dy;
+
+    expect(y01, closeTo(y06, 0.1));
+    expect(y07, greaterThan(y01));
+    expect(y60, greaterThan(y07));
+    expect(tester.takeException(), isNull);
+  });
 }

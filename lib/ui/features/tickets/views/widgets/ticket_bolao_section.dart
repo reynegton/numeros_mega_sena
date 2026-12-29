@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../domain/models/ticket.dart';
 import '../../../../../domain/use_cases/prize_calculator.dart';
 import '../../../../core/formatters/brl_formatter.dart';
+import '../../../../core/theme/app_tokens.dart';
 
 /// Controlador dos campos de concurso, teimosinha, bolão e valor pago do bilhete.
 class TicketBolaoController extends ChangeNotifier {
@@ -138,6 +139,10 @@ class TicketBolaoSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppColors.of(context);
+    const tabularStyle = TextStyle(
+      fontFeatures: [FontFeature.tabularFigures()],
+    );
 
     return ListenableBuilder(
       listenable: controller,
@@ -150,12 +155,15 @@ class TicketBolaoSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: TextFormField(
                     controller: controller.startContestController,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
+                    style: tabularStyle,
+                    decoration: InputDecoration(
+                      fillColor: colors.card,
                       labelText: 'Concurso inicial',
                     ),
                     validator: (value) {
@@ -167,12 +175,14 @@ class TicketBolaoSection extends StatelessWidget {
                     },
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: TextFormField(
                     controller: controller.contestCountController,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
+                    style: tabularStyle,
+                    decoration: InputDecoration(
+                      fillColor: colors.card,
                       labelText: 'Qtd. concursos',
                     ),
                     onChanged: (_) =>
@@ -188,15 +198,17 @@ class TicketBolaoSection extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpacing.md),
             Text(
               'Teimosinha',
-              style: theme.textTheme.labelLarge,
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: colors.textMuted,
+              ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: AppSpacing.sm),
             Wrap(
-              spacing: 6,
-              runSpacing: 6,
+              spacing: AppSpacing.xs + 2,
+              runSpacing: AppSpacing.xs + 2,
               children: [
                 ChoiceChip(
                   label: const Text('1 (Avulso)'),
@@ -217,74 +229,117 @@ class TicketBolaoSection extends StatelessWidget {
                   ),
               ],
             ),
-            const SizedBox(height: 12),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Bolão'),
-              subtitle: const Text(
-                'Dividir prêmio proporcionalmente às suas cotas',
+            const SizedBox(height: AppSpacing.md),
+            Material(
+              color: colors.card,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                side: BorderSide(color: colors.border),
               ),
-              value: isBolao,
-              onChanged: controller.setBolao,
-            ),
-            if (isBolao) ...[
-              const SizedBox(height: 8),
-              Row(
+              clipBehavior: Clip.antiAlias,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.xs,
+                ),
+                child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: controller.totalSharesController,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Total de cotas',
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
+                    title: Text(
+                      'Bolão',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
                       ),
-                      validator: (value) {
-                        if (!isBolao) return null;
-                        final parsed = int.tryParse(value?.trim() ?? '');
-                        if (parsed == null || parsed < 1) {
-                          return 'Informe >= 1.';
-                        }
-                        return null;
-                      },
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextFormField(
-                      controller: controller.mySharesController,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Minhas cotas',
+                    subtitle: Text(
+                      'Dividir prêmio proporcionalmente às suas cotas',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.textMuted,
                       ),
-                      validator: (value) {
-                        if (!isBolao) return null;
-                        final myShares = int.tryParse(value?.trim() ?? '');
-                        final totalShares = int.tryParse(
-                          controller.totalSharesController.text.trim(),
-                        );
-                        if (myShares == null || myShares < 1) {
-                          return 'Informe >= 1.';
-                        }
-                        if (totalShares != null && myShares > totalShares) {
-                          return 'Máx. $totalShares.';
-                        }
-                        return null;
-                      },
                     ),
+                    value: isBolao,
+                    onChanged: controller.setBolao,
                   ),
+                  if (isBolao) ...[
+                    Divider(height: AppSpacing.md, color: colors.border),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: controller.totalSharesController,
+                              keyboardType: TextInputType.number,
+                              style: tabularStyle,
+                              decoration: const InputDecoration(
+                                labelText: 'Total de cotas',
+                              ),
+                              validator: (value) {
+                                if (!isBolao) return null;
+                                final parsed =
+                                    int.tryParse(value?.trim() ?? '');
+                                if (parsed == null || parsed < 1) {
+                                  return 'Informe >= 1.';
+                                }
+                                return null;
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            child: TextFormField(
+                              controller: controller.mySharesController,
+                              keyboardType: TextInputType.number,
+                              style: tabularStyle,
+                              decoration: const InputDecoration(
+                                labelText: 'Minhas cotas',
+                              ),
+                              validator: (value) {
+                                if (!isBolao) return null;
+                                final myShares =
+                                    int.tryParse(value?.trim() ?? '');
+                                final totalShares = int.tryParse(
+                                  controller.totalSharesController.text.trim(),
+                                );
+                                if (myShares == null || myShares < 1) {
+                                  return 'Informe >= 1.';
+                                }
+                                if (totalShares != null &&
+                                    myShares > totalShares) {
+                                  return 'Máx. $totalShares.';
+                                }
+                                return null;
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
               ),
-            ],
-            const SizedBox(height: 12),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
             TextFormField(
               controller: controller.amountPaidController,
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
+              style: tabularStyle,
               decoration: InputDecoration(
+                fillColor: colors.card,
                 labelText: 'Valor pago (R\$)',
                 helperText:
                     'Custo teórico: ${BrlFormatter.formatCurrency(theoreticalCost)}',
+                helperStyle: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.textMuted,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
                 suffixIcon: controller.amountPaidManuallyEdited
                     ? TextButton(
                         onPressed: () => controller.resetAmountToTheoretical(

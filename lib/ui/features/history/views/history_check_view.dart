@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/app_banner.dart';
+import '../../../core/widgets/app_empty_state.dart';
+import '../../../core/widgets/page_scaffold.dart';
 import '../../../core/widgets/volante_grid.dart';
 import '../view_models/history_check_view_model.dart';
 import 'widgets/cache_header_card.dart';
@@ -74,164 +78,184 @@ class _HistoryCheckViewState extends State<HistoryCheckView> {
       builder: (context, _) {
         final theme = Theme.of(context);
         final colorScheme = theme.colorScheme;
+        final colors = AppColors.of(context);
         final report = viewModel.report;
 
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 960),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  CacheHeaderCard(
-                    historyCount: viewModel.historyCount,
-                    isSyncing: viewModel.isSyncingHistory,
-                    onSync: viewModel.syncFullHistory,
-                  ),
-                  if (viewModel.errorMessage != null) ...[
-                    const SizedBox(height: 12),
-                    HistoryFeedbackBanner(
-                      message: viewModel.errorMessage!,
-                      icon: Icons.error_outline,
-                      backgroundColor: colorScheme.errorContainer,
-                      foregroundColor: colorScheme.onErrorContainer,
-                      onDismiss: viewModel.clearMessages,
+        return ColoredBox(
+          color: colors.canvas,
+          child: SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.hasBoundedHeight
+                          ? constraints.maxHeight
+                          : 0,
                     ),
-                  ],
-                  if (viewModel.statusMessage != null) ...[
-                    const SizedBox(height: 12),
-                    HistoryFeedbackBanner(
-                      message: viewModel.statusMessage!,
-                      icon: Icons.check_circle_outline,
-                      backgroundColor: colorScheme.primaryContainer,
-                      foregroundColor: colorScheme.onPrimaryContainer,
-                      onDismiss: viewModel.clearMessages,
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  if (viewModel.favorites.isNotEmpty) ...[
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Carregar favorito',
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final fav in viewModel.favorites)
-                                  ChoiceChip(
-                                    label: Text(
-                                      '${fav.name} (${fav.numbers.length})',
-                                    ),
-                                    selected: _setsEqual(
-                                      viewModel.selectedNumbers,
-                                      fav.numbers.toSet(),
-                                    ),
-                                    onSelected: (_) =>
-                                        viewModel.loadFavorite(fav),
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
+                    child: PageContainer(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          VolanteGrid(
-                            selectedNumbers: viewModel.selectedNumbers,
-                            onChanged: viewModel.setSelectedNumbers,
-                            minSelection: 6,
-                            maxSelection: 20,
-                            title: 'Selecione suas dezenas',
+                          const PageHeader(
+                            title: 'Conferência Histórica',
+                            subtitle:
+                                'Confira suas dezenas offline contra todo o histórico salvo no dispositivo.',
                           ),
-                          const SizedBox(height: 16),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: FilledButton.icon(
-                              onPressed: viewModel.canCheck
-                                  ? viewModel.runCheck
-                                  : null,
-                              icon: const Icon(Icons.history),
-                              label: const Text('Conferir no histórico'),
+                          const SizedBox(height: AppSpacing.lg),
+                          CacheHeaderCard(
+                            historyCount: viewModel.historyCount,
+                            isSyncing: viewModel.isSyncingHistory,
+                            onSync: viewModel.syncFullHistory,
+                          ),
+                          if (viewModel.errorMessage != null) ...[
+                            const SizedBox(height: AppSpacing.md),
+                            HistoryFeedbackBanner(
+                              tone: AppBannerTone.error,
+                              message: viewModel.errorMessage!,
+                              onDismiss: viewModel.clearMessages,
+                            ),
+                          ],
+                          if (viewModel.statusMessage != null) ...[
+                            const SizedBox(height: AppSpacing.md),
+                            HistoryFeedbackBanner(
+                              tone: AppBannerTone.success,
+                              message: viewModel.statusMessage!,
+                              onDismiss: viewModel.clearMessages,
+                            ),
+                          ],
+                          const SizedBox(height: AppSpacing.lg),
+                          if (viewModel.favorites.isNotEmpty) ...[
+                            Card(
+                              child: Padding(
+                                padding: const EdgeInsets.all(AppSpacing.lg),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Carregar favorito',
+                                      style: theme.textTheme.titleSmall
+                                          ?.copyWith(
+                                            color: colorScheme.onSurface,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                    const SizedBox(height: AppSpacing.sm),
+                                    Wrap(
+                                      spacing: AppSpacing.sm,
+                                      runSpacing: AppSpacing.sm,
+                                      children: [
+                                        for (final fav in viewModel.favorites)
+                                          ChoiceChip(
+                                            label: Text(
+                                              '${fav.name} (${fav.numbers.length})',
+                                            ),
+                                            selected: _setsEqual(
+                                              viewModel.selectedNumbers,
+                                              fav.numbers.toSet(),
+                                            ),
+                                            onSelected: (_) =>
+                                                viewModel.loadFavorite(fav),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.lg),
+                          ],
+                          Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(AppSpacing.lg),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  VolanteGrid(
+                                    selectedNumbers: viewModel.selectedNumbers,
+                                    onChanged: viewModel.setSelectedNumbers,
+                                    minSelection: 6,
+                                    maxSelection: 20,
+                                    title: 'Selecione suas dezenas',
+                                  ),
+                                  const SizedBox(height: AppSpacing.lg),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: FilledButton.icon(
+                                      onPressed: viewModel.canCheck
+                                          ? viewModel.runCheck
+                                          : null,
+                                      icon: const Icon(Icons.history, size: 18),
+                                      label: const Text(
+                                        'Conferir no histórico',
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
+                          if (report != null) ...[
+                            const SizedBox(height: AppSpacing.xl),
+                            ReportSummaryCard(report: report),
+                            const SizedBox(height: AppSpacing.lg),
+                            if (report.winningMatches.isEmpty)
+                              Card(
+                                child: AppEmptyState(
+                                  scrollable: false,
+                                  icon: Icons.info_outline,
+                                  title: 'Nenhum concurso premiado',
+                                  description:
+                                      'Nenhuma Quadra, Quina ou Sena encontrada nos ${report.totalDrawsChecked} concursos verificados.',
+                                ),
+                              )
+                            else
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Text(
+                                    'Concursos premiados (${report.winningMatches.length})',
+                                    style: theme.textTheme.titleMedium
+                                        ?.copyWith(
+                                          color: colorScheme.onSurface,
+                                          fontWeight: FontWeight.w700,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                  ),
+                                  const SizedBox(height: AppSpacing.md),
+                                  for (var i = 0;
+                                      i < report.winningMatches.length;
+                                      i++) ...[
+                                    WinningMatchCard(
+                                      match: report.winningMatches[i],
+                                      isLoadingPrize:
+                                          viewModel.loadingContestNumber ==
+                                          report
+                                              .winningMatches[i]
+                                              .draw
+                                              .contestNumber,
+                                      onFetchPrize: () => viewModel
+                                          .fetchContestPrizeDetails(
+                                            report
+                                                .winningMatches[i]
+                                                .draw
+                                                .contestNumber,
+                                          ),
+                                    ),
+                                    if (i < report.winningMatches.length - 1)
+                                      const SizedBox(height: AppSpacing.md),
+                                  ],
+                                ],
+                              ),
+                          ],
                         ],
                       ),
                     ),
                   ),
-                  if (report != null) ...[
-                    const SizedBox(height: 16),
-                    ReportSummaryCard(report: report),
-                    const SizedBox(height: 16),
-                    if (report.winningMatches.isEmpty)
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.info_outline,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  'Nenhuma Quadra, Quina ou Sena encontrada nos ${report.totalDrawsChecked} concursos verificados.',
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    else
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            'Concursos premiados (${report.winningMatches.length})',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          for (final match in report.winningMatches) ...[
-                            WinningMatchCard(
-                              match: match,
-                              isLoadingPrize:
-                                  viewModel.loadingContestNumber ==
-                                  match.draw.contestNumber,
-                              onFetchPrize: () => viewModel
-                                  .fetchContestPrizeDetails(
-                                    match.draw.contestNumber,
-                                  ),
-                            ),
-                            const SizedBox(height: 12),
-                          ],
-                        ],
-                      ),
-                  ],
-                ],
-              ),
+                );
+              },
             ),
           ),
         );

@@ -4,7 +4,11 @@ import '../../../../domain/models/check_result.dart';
 import '../../../../domain/models/draw_result.dart';
 import '../../../../domain/models/ticket.dart';
 import '../../../core/formatters/brl_formatter.dart';
+import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/app_banner.dart';
+import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/number_ball.dart';
+import '../../../core/widgets/page_scaffold.dart';
 import '../view_models/tickets_view_model.dart';
 import 'ticket_form_dialog.dart';
 
@@ -48,15 +52,21 @@ class TicketDetailView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+
     return ListenableBuilder(
       listenable: viewModel,
       builder: (context, _) {
         final ticket = viewModel.findTicketById(ticketId);
         if (ticket == null) {
           return Scaffold(
+            backgroundColor: colors.canvas,
             appBar: AppBar(title: const Text('Bilhete')),
-            body: const Center(
-              child: Text('Bilhete não encontrado.'),
+            body: const AppEmptyState(
+              icon: Icons.confirmation_number_outlined,
+              title: 'Bilhete não encontrado.',
+              description:
+                  'Este bilhete pode ter sido removido ou não está mais disponível.',
             ),
           );
         }
@@ -68,8 +78,10 @@ class TicketDetailView extends StatelessWidget {
             ? ticket.title!.trim()
             : 'Bilhete $contestRange';
         final statuses = viewModel.checkTicketForContests(ticket);
+        final theme = Theme.of(context);
 
         return Scaffold(
+          backgroundColor: colors.canvas,
           appBar: AppBar(
             title: Text(title),
             actions: [
@@ -87,28 +99,67 @@ class TicketDetailView extends StatelessWidget {
                 icon: const Icon(Icons.delete_outline),
                 tooltip: 'Excluir',
               ),
+              const SizedBox(width: AppSpacing.xs),
             ],
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(1),
+              child: Divider(height: 1, thickness: 1, color: colors.border),
+            ),
           ),
-          body: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              _SummaryCard(ticket: ticket, contestRange: contestRange),
-              const SizedBox(height: 16),
-              Text(
-                'Conferência por concurso',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+          body: SingleChildScrollView(
+            child: PageContainer(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _SummaryCard(
+                    ticket: ticket,
+                    contestRange: contestRange,
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Conferência por concurso',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm + 2,
+                          vertical: AppSpacing.xs,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.subtleSurface,
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
+                          border: Border.all(color: colors.border),
+                        ),
+                        child: Text(
+                          '${statuses.length} '
+                          '${statuses.length == 1 ? 'concurso' : 'concursos'}',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.textMuted,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  for (var i = 0; i < statuses.length; i++) ...[
+                    _ContestCheckCard(
+                      ticket: ticket,
+                      status: statuses[i],
+                    ),
+                    if (i < statuses.length - 1)
+                      const SizedBox(height: AppSpacing.md),
+                  ],
+                ],
               ),
-              const SizedBox(height: 10),
-              for (final status in statuses) ...[
-                _ContestCheckCard(
-                  ticket: ticket,
-                  status: status,
-                ),
-                const SizedBox(height: 12),
-              ],
-            ],
+            ),
           ),
         );
       },
@@ -129,6 +180,7 @@ class _SummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final colors = AppColors.of(context);
 
     final typeLabel = switch ((ticket.isTeimosinha, ticket.isBolao)) {
       (true, true) => 'Teimosinha + Bolão',
@@ -138,57 +190,101 @@ class _SummaryCard extends StatelessWidget {
     };
 
     return Card(
+      clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Wrap(
-              spacing: 8,
-              runSpacing: 6,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
               children: [
-                Chip(
-                  label: Text(typeLabel),
-                  visualDensity: VisualDensity.compact,
+                _TonePill(
+                  label: typeLabel,
+                  backgroundColor: ticket.isTeimosinha
+                      ? colors.manualContainer
+                      : colors.subtleSurface,
+                  foregroundColor: ticket.isTeimosinha
+                      ? colors.onManualContainer
+                      : colorScheme.onSurface,
+                  borderColor: ticket.isTeimosinha
+                      ? colors.manual.withValues(alpha: 0.25)
+                      : colors.border,
                 ),
                 if (ticket.isBolao)
-                  Chip(
-                    label: Text(
-                      '${ticket.myShares}/${ticket.totalShares} cotas',
-                    ),
-                    visualDensity: VisualDensity.compact,
+                  _TonePill(
+                    label: '${ticket.myShares}/${ticket.totalShares} cotas',
+                    backgroundColor: colors.subtleSurface,
+                    foregroundColor: colorScheme.onSurface,
+                    borderColor: colors.border,
                   ),
               ],
             ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: _InfoItem(
-                    label: 'Concursos',
-                    value: contestRange,
-                  ),
-                ),
-                Expanded(
-                  child: _InfoItem(
-                    label: 'Valor pago',
-                    value: BrlFormatter.formatCurrency(ticket.amountPaid),
-                  ),
-                ),
-                Expanded(
-                  child: _InfoItem(
-                    label: 'Jogos',
-                    value: '${ticket.games.length}',
-                  ),
-                ),
-              ],
+            const SizedBox(height: AppSpacing.lg),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final itemWidth = constraints.maxWidth < 420
+                    ? (constraints.maxWidth - AppSpacing.md) / 2
+                    : (constraints.maxWidth - AppSpacing.md * 2) / 3;
+
+                return Wrap(
+                  spacing: AppSpacing.md,
+                  runSpacing: AppSpacing.md,
+                  children: [
+                    SizedBox(
+                      width: itemWidth,
+                      child: _InfoItem(
+                        label: 'Concursos',
+                        value: contestRange,
+                      ),
+                    ),
+                    SizedBox(
+                      width: itemWidth,
+                      child: _InfoItem(
+                        label: 'Valor pago',
+                        value: BrlFormatter.formatCurrency(ticket.amountPaid),
+                      ),
+                    ),
+                    SizedBox(
+                      width: itemWidth,
+                      child: _InfoItem(
+                        label: 'Jogos',
+                        value: '${ticket.games.length}',
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
             if (ticket.notes != null && ticket.notes!.trim().isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(
-                ticket.notes!.trim(),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
+              const SizedBox(height: AppSpacing.lg),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: colors.subtleSurface,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  border: Border.all(color: colors.border),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.notes_outlined,
+                      size: 16,
+                      color: colors.textMuted,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        ticket.notes!.trim(),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.textMuted,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -211,26 +307,42 @@ class _InfoItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+    final colors = AppColors.of(context);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm + 2,
+      ),
+      decoration: BoxDecoration(
+        color: colors.subtleSurface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: colors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: colors.textMuted,
+            ),
           ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: theme.textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w700,
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            value,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
+
+enum _ContestTone { waiting, lost, pendingRateio, won }
 
 class _ContestCheckCard extends StatelessWidget {
   const _ContestCheckCard({
@@ -241,99 +353,208 @@ class _ContestCheckCard extends StatelessWidget {
   final Ticket ticket;
   final TicketContestStatus status;
 
+  _ContestTone _resolveTone(TicketContestCheckResult? check) {
+    if (check == null) return _ContestTone.waiting;
+    if (!check.hasAnyWin) return _ContestTone.lost;
+    if (check.isPendingOfficialRateio || check.hasSenaAccumulatedWarning) {
+      return _ContestTone.pendingRateio;
+    }
+    return _ContestTone.won;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final colors = AppColors.of(context);
     final draw = status.drawResult;
     final check = status.checkResult;
+    final tone = _resolveTone(check);
+
+    final (
+      cardBorder,
+      headerBg,
+      headerBorder,
+      pillLabel,
+      pillBg,
+      pillFg,
+      pillBorder,
+    ) = switch (tone) {
+      _ContestTone.won => (
+        colors.positive.withValues(alpha: 0.45),
+        colors.positiveContainer,
+        colors.positive.withValues(alpha: 0.25),
+        'Premiado',
+        colors.positive,
+        colorScheme.onPrimary,
+        colors.positive,
+      ),
+      _ContestTone.pendingRateio => (
+        colors.warning.withValues(alpha: 0.45),
+        colors.warningContainer,
+        colors.warning.withValues(alpha: 0.28),
+        check?.hasSenaAccumulatedWarning == true
+            ? 'Sena acumulada'
+            : 'Aguardando rateio',
+        colors.card,
+        colors.onWarningContainer,
+        colors.warning.withValues(alpha: 0.45),
+      ),
+      _ContestTone.lost => (
+        colors.border,
+        colors.subtleSurface,
+        colors.border,
+        'Sem prêmio',
+        colors.card,
+        colors.textMuted,
+        colors.border,
+      ),
+      _ContestTone.waiting => (
+        colors.border,
+        colors.subtleSurface,
+        colors.border,
+        'Pendente',
+        colors.card,
+        colors.textMuted,
+        colors.border,
+      ),
+    };
 
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        side: BorderSide(color: cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg,
+              vertical: AppSpacing.md,
+            ),
+            decoration: BoxDecoration(
+              color: headerBg,
+              border: Border(
+                bottom: BorderSide(color: headerBorder),
+              ),
+            ),
+            child: Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
-                  child: Text(
-                    'Concurso #${status.contestNumber}',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Concurso #${status.contestNumber}',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
-                  ),
+                    if (draw?.drawDate != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        BrlFormatter.formatDate(draw!.drawDate),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.textMuted,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-                if (draw?.drawDate != null)
-                  Text(
-                    BrlFormatter.formatDate(draw!.drawDate),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
+                _TonePill(
+                  label: pillLabel,
+                  backgroundColor: pillBg,
+                  foregroundColor: pillFg,
+                  borderColor: pillBorder,
+                ),
               ],
             ),
-            if (draw != null && draw.source == DrawSource.manual) ...[
-              const SizedBox(height: 6),
-              Text(
-                'Resultado manual provisório',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colorScheme.tertiary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            if (draw == null || check == null)
-              Row(
-                children: [
-                  Icon(
-                    Icons.hourglass_empty,
-                    size: 18,
-                    color: colorScheme.onSurfaceVariant,
+          ),
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (draw != null && draw.source == DrawSource.manual) ...[
+                  _TonePill(
+                    label: 'Resultado manual provisório',
+                    backgroundColor: colors.manualContainer,
+                    foregroundColor: colors.onManualContainer,
+                    borderColor: colors.manual.withValues(alpha: 0.25),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+                if (draw == null || check == null)
+                  Container(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    decoration: BoxDecoration(
+                      color: colors.subtleSurface,
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      border: Border.all(color: colors.border),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.hourglass_empty,
+                          size: 18,
+                          color: colors.textMuted,
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Text(
+                            'Aguardando sorteio',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.textMuted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else ...[
                   Text(
-                    'Aguardando sorteio',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
+                    'Dezenas sorteadas',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.textMuted,
                     ),
                   ),
-                ],
-              )
-            else ...[
-              Text(
-                'Dezenas sorteadas',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final number in draw.numbers)
-                    NumberBall(
-                      number: number,
-                      state: BallState.drawn,
-                      size: 32,
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: AppSpacing.xs + 2,
+                    runSpacing: AppSpacing.xs + 2,
+                    children: [
+                      for (final number in draw.numbers)
+                        NumberBall(
+                          number: number,
+                          state: BallState.drawn,
+                          size: 32,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  for (var i = 0; i < check.gameResults.length; i++) ...[
+                    _GameResultRow(
+                      index: i,
+                      result: check.gameResults[i],
                     ),
+                    if (i < check.gameResults.length - 1)
+                      Divider(height: AppSpacing.xl, color: colors.border),
+                  ],
+                  Divider(height: AppSpacing.xxl, color: colors.border),
+                  _PrizeSummarySection(ticket: ticket, check: check),
                 ],
-              ),
-              const SizedBox(height: 14),
-              for (var i = 0; i < check.gameResults.length; i++) ...[
-                _GameResultRow(
-                  index: i,
-                  result: check.gameResults[i],
-                ),
-                if (i < check.gameResults.length - 1) const Divider(height: 20),
               ],
-              const Divider(height: 24),
-              _PrizeSummarySection(ticket: ticket, check: check),
-            ],
-          ],
-        ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -351,7 +572,9 @@ class _GameResultRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppColors.of(context);
     final matchedSet = result.matchedNumbers.toSet();
+    final isWinner = result.prizeBreakdown.isWinner;
     final label =
         (result.game.label != null && result.game.label!.trim().isNotEmpty)
         ? result.game.label!.trim()
@@ -370,23 +593,27 @@ class _GameResultRow extends StatelessWidget {
                 ),
               ),
             ),
-            Text(
-              '${result.hitCount} ${result.hitCount == 1 ? 'acerto' : 'acertos'}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: result.prizeBreakdown.isWinner
-                    ? theme.colorScheme.primary
-                    : theme.colorScheme.onSurfaceVariant,
-                fontWeight: result.prizeBreakdown.isWinner
-                    ? FontWeight.w700
-                    : FontWeight.w500,
-              ),
+            const SizedBox(width: AppSpacing.sm),
+            _TonePill(
+              label:
+                  '${result.hitCount} '
+                  '${result.hitCount == 1 ? 'acerto' : 'acertos'}',
+              backgroundColor: isWinner
+                  ? colors.positiveContainer
+                  : colors.subtleSurface,
+              foregroundColor: isWinner
+                  ? colors.onPositiveContainer
+                  : colors.textMuted,
+              borderColor: isWinner
+                  ? colors.positive.withValues(alpha: 0.30)
+                  : colors.border,
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppSpacing.sm),
         Wrap(
-          spacing: 6,
-          runSpacing: 6,
+          spacing: AppSpacing.xs + 2,
+          runSpacing: AppSpacing.xs + 2,
           children: [
             for (final number in result.game.numbers)
               NumberBall(
@@ -398,8 +625,8 @@ class _GameResultRow extends StatelessWidget {
               ),
           ],
         ),
-        if (result.prizeBreakdown.isWinner) ...[
-          const SizedBox(height: 6),
+        if (isWinner) ...[
+          const SizedBox(height: AppSpacing.sm),
           Text(
             _formatBreakdown(
               sena: result.prizeBreakdown.senaCount,
@@ -407,8 +634,9 @@ class _GameResultRow extends StatelessWidget {
               quadra: result.prizeBreakdown.quadraCount,
             ),
             style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.primary,
-              fontWeight: FontWeight.w600,
+              color: colors.positive,
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -429,13 +657,13 @@ class _PrizeSummarySection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colors = AppColors.of(context);
 
     if (!check.hasAnyWin) {
       return Text(
         'Sem prêmio neste concurso.',
         style: theme.textTheme.bodyMedium?.copyWith(
-          color: colorScheme.onSurfaceVariant,
+          color: colors.textMuted,
         ),
       );
     }
@@ -447,47 +675,79 @@ class _PrizeSummarySection extends StatelessWidget {
     );
     final gross = check.grossPrize;
     final myShare = check.mySharePrize;
+    final hasWarning =
+        check.isPendingOfficialRateio || check.hasSenaAccumulatedWarning;
+
+    final containerBg = hasWarning
+        ? colors.warningContainer
+        : colors.positiveContainer;
+    final containerFg = hasWarning
+        ? colors.onWarningContainer
+        : colors.onPositiveContainer;
+    final containerBorder = hasWarning
+        ? colors.warning.withValues(alpha: 0.30)
+        : colors.positive.withValues(alpha: 0.30);
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          breakdownText,
-          style: theme.textTheme.titleSmall?.copyWith(
-            color: colorScheme.primary,
-            fontWeight: FontWeight.w700,
+        Container(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: containerBg,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: containerBorder),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                breakdownText,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: containerFg,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              if (gross != null) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Prêmio bruto: ${BrlFormatter.formatCurrency(gross)}',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: containerFg,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                if (ticket.isBolao && myShare != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'Sua cota (${ticket.myShares}/${ticket.totalShares}): '
+                    '${BrlFormatter.formatCurrency(myShare)}',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: containerFg,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ],
+            ],
           ),
         ),
-        if (gross != null) ...[
-          const SizedBox(height: 4),
-          Text(
-            'Prêmio bruto: ${BrlFormatter.formatCurrency(gross)}',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          if (ticket.isBolao && myShare != null)
-            Text(
-              'Sua cota (${ticket.myShares}/${ticket.totalShares}): '
-              '${BrlFormatter.formatCurrency(myShare)}',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colorScheme.primary,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-        ],
         if (check.isPendingOfficialRateio) ...[
-          const SizedBox(height: 8),
-          _WarningBanner(
+          const SizedBox(height: AppSpacing.sm),
+          const AppBanner(
+            tone: AppBannerTone.warning,
             icon: Icons.schedule,
-            text: 'Rateio pendente: aguardando valores oficiais da Caixa.',
+            message: 'Rateio pendente: aguardando valores oficiais da Caixa.',
           ),
         ],
         if (check.hasSenaAccumulatedWarning) ...[
-          const SizedBox(height: 8),
-          _WarningBanner(
-            icon: Icons.warning_amber_rounded,
-            text:
+          const SizedBox(height: AppSpacing.sm),
+          const AppBanner(
+            tone: AppBannerTone.warning,
+            message:
                 'Sena acumulada: rateio zerado neste concurso. Confira o resultado oficial.',
           ),
         ],
@@ -496,43 +756,38 @@ class _PrizeSummarySection extends StatelessWidget {
   }
 }
 
-class _WarningBanner extends StatelessWidget {
-  const _WarningBanner({
-    required this.icon,
-    required this.text,
+class _TonePill extends StatelessWidget {
+  const _TonePill({
+    required this.label,
+    required this.backgroundColor,
+    required this.foregroundColor,
+    required this.borderColor,
   });
 
-  final IconData icon;
-  final String text;
+  final String label;
+  final Color backgroundColor;
+  final Color foregroundColor;
+  final Color borderColor;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: colorScheme.errorContainer.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: colorScheme.error.withValues(alpha: 0.35),
-        ),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm + 2,
+        vertical: AppSpacing.xs,
       ),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: colorScheme.onErrorContainer),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colorScheme.onErrorContainer,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-        ],
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: Border.all(color: borderColor),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: foregroundColor,
+          fontWeight: FontWeight.w600,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
       ),
     );
   }

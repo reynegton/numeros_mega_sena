@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/theme/app_tokens.dart';
+
 /// Cartão de métrica financeira exibido no resumo da tela Financeiro.
 class FinanceMetricCard extends StatelessWidget {
   const FinanceMetricCard({
@@ -17,32 +19,40 @@ class FinanceMetricCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final colors = AppColors.of(context);
 
     return Container(
-      constraints: const BoxConstraints(minWidth: 180),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colorScheme.outlineVariant),
+        color: colors.subtleSurface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: colors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             label,
             style: theme.textTheme.labelSmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
+              color: colors.textMuted,
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            value,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: valueColor ?? colorScheme.onSurface,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs + 2),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                maxLines: 1,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: valueColor ?? colorScheme.onSurface,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
             ),
           ),
         ],
@@ -51,74 +61,98 @@ class FinanceMetricCard extends StatelessWidget {
   }
 }
 
-/// Selo compacto em formato de pílula para contadores de premiação e bilhetes.
-class FinancePillBadge extends StatelessWidget {
-  const FinancePillBadge({super.key, required this.label});
+/// Faixa discreta de resumo para contadores de premiação e bilhetes.
+class FinanceSummaryStrip extends StatelessWidget {
+  const FinanceSummaryStrip({
+    super.key,
+    required this.senas,
+    required this.quinas,
+    required this.quadras,
+    required this.tickets,
+  });
 
-  final String label;
+  final int senas;
+  final int quinas;
+  final int quadras;
+  final int tickets;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final colors = AppColors.of(context);
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: theme.textTheme.labelMedium?.copyWith(
-          fontWeight: FontWeight.w600,
+    Widget item(String text) {
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(
+          text,
+          maxLines: 1,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: colorScheme.onSurface,
+            fontWeight: FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
-      ),
-    );
-  }
-}
+      );
+    }
 
-/// Banner de feedback de status ou erro com botão de dispensa.
-class FinanceStatusBanner extends StatelessWidget {
-  const FinanceStatusBanner({
-    super.key,
-    required this.message,
-    required this.icon,
-    required this.backgroundColor,
-    required this.foregroundColor,
-    required this.onDismiss,
-  });
+    final items = [
+      item('Senas: $senas'),
+      item('Quinas: $quinas'),
+      item('Quadras: $quadras'),
+      item('Bilhetes: $tickets'),
+    ];
 
-  final String message;
-  final IconData icon;
-  final Color backgroundColor;
-  final Color foregroundColor;
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(12),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm + 2,
       ),
-      child: Row(
-        children: [
-          Icon(icon, color: foregroundColor, size: 20),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(color: foregroundColor),
-            ),
-          ),
-          IconButton(
-            onPressed: onDismiss,
-            icon: Icon(Icons.close, color: foregroundColor, size: 18),
-            visualDensity: VisualDensity.compact,
-          ),
-        ],
+      decoration: BoxDecoration(
+        color: colors.subtleSurface,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: colors.border),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= 520) {
+            return Row(
+              children: [
+                Expanded(child: items[0]),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(child: items[1]),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(child: items[2]),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(child: items[3]),
+              ],
+            );
+          }
+
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: items[0]),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(child: items[1]),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Row(
+                children: [
+                  Expanded(child: items[2]),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(child: items[3]),
+                ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }

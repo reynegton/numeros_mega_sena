@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../../../../domain/models/ticket.dart';
 import '../../../../domain/use_cases/bulk_game_parser.dart';
 import '../../../core/services/file_picker_service.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../view_models/tickets_view_model.dart';
 import 'widgets/ticket_added_games_list.dart';
 import 'widgets/ticket_bolao_section.dart';
@@ -231,10 +232,18 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppColors.of(context);
     final isEditing = widget.existingTicket != null;
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    final isCompact = viewportWidth < 420;
+    final contentPadding = isCompact ? AppSpacing.md : AppSpacing.xl;
 
     return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: isCompact ? AppSpacing.md : AppSpacing.lg,
+        vertical: AppSpacing.lg,
+      ),
+      clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720, maxHeight: 860),
         child: Column(
@@ -242,7 +251,12 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
+              padding: EdgeInsets.fromLTRB(
+                contentPadding,
+                AppSpacing.md,
+                AppSpacing.sm,
+                AppSpacing.md,
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -263,36 +277,58 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
                 ],
               ),
             ),
-            const Divider(height: 1),
+            Divider(height: 1, thickness: 1, color: colors.border),
             Flexible(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.all(20),
+                padding: EdgeInsets.all(contentPadding),
                 child: Form(
                   key: _formKey,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      TextFormField(
-                        controller: _titleController,
-                        decoration: const InputDecoration(
-                          labelText: 'Título (opcional)',
-                          hintText: 'Ex.: Bolão da Firma',
+                      Container(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          color: colors.subtleSurface,
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                          border: Border.all(color: colors.border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'Dados do bilhete',
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            TextFormField(
+                              controller: _titleController,
+                              decoration: InputDecoration(
+                                fillColor: colors.card,
+                                labelText: 'Título (opcional)',
+                                hintText: 'Ex.: Bolão da Firma',
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            TicketBolaoSection(
+                              controller: _bolaoController,
+                              computeTheoreticalCost: _computeTheoreticalCost,
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            TextFormField(
+                              controller: _notesController,
+                              maxLines: 2,
+                              decoration: InputDecoration(
+                                fillColor: colors.card,
+                                labelText: 'Observações (opcional)',
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      TicketBolaoSection(
-                        controller: _bolaoController,
-                        computeTheoreticalCost: _computeTheoreticalCost,
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _notesController,
-                        maxLines: 2,
-                        decoration: const InputDecoration(
-                          labelText: 'Observações (opcional)',
-                        ),
-                      ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: AppSpacing.md),
                       TicketGameInputSection(
                         bulkController: _bulkController,
                         bulkParseResult: _bulkParseResult,
@@ -302,7 +338,7 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
                         onImportFile: _importFile,
                         onAddValidBulkGames: _addValidBulkGames,
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: AppSpacing.lg),
                       TicketAddedGamesList(
                         games: _games,
                         gamesError: _gamesError,
@@ -313,11 +349,18 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
                 ),
               ),
             ),
-            const Divider(height: 1),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+            Divider(height: 1, thickness: 1, color: colors.border),
+            Container(
+              color: colors.subtleSurface,
+              padding: EdgeInsets.symmetric(
+                horizontal: contentPadding,
+                vertical: AppSpacing.md,
+              ),
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
                 children: [
                   TextButton(
                     onPressed: _isSaving
@@ -325,7 +368,6 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
                         : () => Navigator.of(context).pop(),
                     child: const Text('Cancelar'),
                   ),
-                  const SizedBox(width: 8),
                   FilledButton(
                     onPressed: _isSaving ? null : _submit,
                     child: Text(isEditing ? 'Salvar alterações' : 'Salvar'),

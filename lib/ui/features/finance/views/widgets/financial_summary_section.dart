@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/formatters/brl_formatter.dart';
+import '../../../../core/theme/app_tokens.dart';
+import '../../../../core/widgets/app_banner.dart';
 import '../../view_models/finance_view_model.dart';
 import 'finance_metric_widgets.dart';
 
@@ -20,11 +22,35 @@ class FinancialSummarySection extends StatelessWidget {
       builder: (context, _) {
         final theme = Theme.of(context);
         final colorScheme = theme.colorScheme;
+        final colors = AppColors.of(context);
         final summary = viewModel.summary;
+
+        final metricCards = [
+          FinanceMetricCard(
+            label: 'Total Investido',
+            value: BrlFormatter.formatCurrency(summary.totalSpent),
+          ),
+          FinanceMetricCard(
+            label: 'Total Ganho (minhas cotas)',
+            value: BrlFormatter.formatCurrency(summary.totalWon),
+            valueColor: colors.positive,
+          ),
+          FinanceMetricCard(
+            label: 'Saldo Líquido',
+            value: BrlFormatter.formatCurrency(summary.netBalance),
+            valueColor: summary.netBalance < 0
+                ? colorScheme.error
+                : colors.positive,
+          ),
+          FinanceMetricCard(
+            label: 'ROI %',
+            value: BrlFormatter.formatPercent(summary.roiPercent),
+          ),
+        ];
 
         return Card(
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -34,10 +60,10 @@ class FinancialSummarySection extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.md),
                 Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
                   children: [
                     for (final modality in TicketModalityFilter.values)
                       ChoiceChip(
@@ -47,71 +73,68 @@ class FinancialSummarySection extends StatelessWidget {
                       ),
                   ],
                 ),
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: [
-                    FinanceMetricCard(
-                      label: 'Total Investido',
-                      value: BrlFormatter.formatCurrency(summary.totalSpent),
-                    ),
-                    FinanceMetricCard(
-                      label: 'Total Ganho (minhas cotas)',
-                      value: BrlFormatter.formatCurrency(summary.totalWon),
-                      valueColor: colorScheme.primary,
-                    ),
-                    FinanceMetricCard(
-                      label: 'Saldo Líquido',
-                      value: BrlFormatter.formatCurrency(summary.netBalance),
-                      valueColor: summary.netBalance < 0
-                          ? colorScheme.error
-                          : colorScheme.primary,
-                    ),
-                    FinanceMetricCard(
-                      label: 'ROI %',
-                      value: BrlFormatter.formatPercent(summary.roiPercent),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
-                  children: [
-                    FinancePillBadge(label: 'Senas: ${summary.totalSenas}'),
-                    FinancePillBadge(label: 'Quinas: ${summary.totalQuinas}'),
-                    FinancePillBadge(label: 'Quadras: ${summary.totalQuadras}'),
-                    FinancePillBadge(label: 'Bilhetes: ${summary.totalTickets}'),
-                  ],
-                ),
-                if (summary.pendingPrizeConfirmations > 0) ...[
-                  const SizedBox(height: 12),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: colorScheme.tertiaryContainer,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.pending_actions_outlined,
-                          color: colorScheme.onTertiaryContainer,
+                const SizedBox(height: AppSpacing.lg),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    if (constraints.maxWidth >= 680) {
+                      return IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: metricCards[0]),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(child: metricCards[1]),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(child: metricCards[2]),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(child: metricCards[3]),
+                          ],
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            '${summary.pendingPrizeConfirmations} prêmio(s) aguardando rateio oficial para entrar no total ganho.',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onTertiaryContainer,
-                              fontWeight: FontWeight.w600,
-                            ),
+                      );
+                    }
+
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(child: metricCards[0]),
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(child: metricCards[1]),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(child: metricCards[2]),
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(child: metricCards[3]),
+                            ],
                           ),
                         ),
                       ],
-                    ),
+                    );
+                  },
+                ),
+                const SizedBox(height: AppSpacing.md),
+                FinanceSummaryStrip(
+                  senas: summary.totalSenas,
+                  quinas: summary.totalQuinas,
+                  quadras: summary.totalQuadras,
+                  tickets: summary.totalTickets,
+                ),
+                if (summary.pendingPrizeConfirmations > 0) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  AppBanner(
+                    tone: AppBannerTone.warning,
+                    icon: Icons.pending_actions_outlined,
+                    message:
+                        '${summary.pendingPrizeConfirmations} prêmio(s) aguardando rateio oficial para entrar no total ganho.',
                   ),
                 ],
               ],

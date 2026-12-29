@@ -16,6 +16,7 @@ import '../../features/settings/view_models/app_update_view_model.dart';
 import '../../features/settings/view_models/settings_view_model.dart';
 import '../../features/tickets/view_models/tickets_view_model.dart';
 import '../../features/tickets/views/tickets_view.dart';
+import '../theme/app_tokens.dart';
 
 /// Destinos de navegação principal do aplicativo.
 class _AppDestination {
@@ -161,18 +162,113 @@ class _AppDestinationSection {
 
 const List<_AppDestinationSection> _drawerSections = [
   _AppDestinationSection(
-    title: 'Principal',
+    title: 'PRINCIPAL',
     indices: [0, 1, 2],
   ),
   _AppDestinationSection(
-    title: 'Resultados & Análise',
+    title: 'RESULTADOS & ANÁLISE',
     indices: [3, 4],
   ),
   _AppDestinationSection(
-    title: 'Gestão',
+    title: 'GESTÃO',
     indices: [5],
   ),
 ];
+
+class _BrandHeader extends StatelessWidget {
+  const _BrandHeader({this.trailing});
+
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final textTheme = theme.textTheme;
+    final colorScheme = theme.colorScheme;
+    final colors = AppColors.of(context);
+
+    Widget dot() {
+      return Container(
+        width: 4,
+        height: 4,
+        decoration: BoxDecoration(
+          color: colorScheme.onPrimary,
+          shape: BoxShape.circle,
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: colors.positive,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+          ),
+          alignment: Alignment.center,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  dot(),
+                  const SizedBox(width: 3),
+                  dot(),
+                  const SizedBox(width: 3),
+                  dot(),
+                ],
+              ),
+              const SizedBox(height: 3),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  dot(),
+                  const SizedBox(width: 3),
+                  dot(),
+                  const SizedBox(width: 3),
+                  dot(),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Mega-Sena',
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: colorScheme.onSurface,
+                  height: 1.15,
+                ),
+              ),
+              Text(
+                'Conferência',
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.bodySmall?.copyWith(
+                  color: colors.textMuted,
+                  height: 1.2,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (trailing != null) ...[
+          const SizedBox(width: AppSpacing.xs),
+          trailing!,
+        ],
+      ],
+    );
+  }
+}
 
 /// Shell responsivo com navegação híbrida:
 /// - Mobile (`< 768px`): [NavigationBar] com 4 abas + [NavigationDrawer] ("Mais").
@@ -231,22 +327,36 @@ class _AppShellState extends State<AppShell> {
     required Widget header,
   }) {
     final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
+    final colors = AppColors.of(context);
 
     return [
       header,
       for (var s = 0; s < _drawerSections.length; s++) ...[
         if (s > 0)
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 28, vertical: 8),
-            child: Divider(),
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 28,
+              vertical: AppSpacing.sm,
+            ),
+            child: Divider(
+              height: 1,
+              thickness: 1,
+              color: colors.border,
+            ),
           ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(28, 12, 16, 8),
+          padding: const EdgeInsets.fromLTRB(
+            28,
+            AppSpacing.md,
+            AppSpacing.lg,
+            AppSpacing.sm,
+          ),
           child: Text(
             _drawerSections[s].title,
-            style: textTheme.titleSmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
+            style: textTheme.labelSmall?.copyWith(
+              color: colors.textMuted,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.6,
             ),
           ),
         ),
@@ -257,17 +367,19 @@ class _AppShellState extends State<AppShell> {
             label: Text(_appDestinations[index].label),
           ),
       ],
-      const SizedBox(height: 12),
+      const SizedBox(height: AppSpacing.md),
     ];
   }
 
   Widget _buildMobileShell(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
+    final colors = AppColors.of(context);
 
     return Scaffold(
       key: _scaffoldKey,
+      backgroundColor: colors.canvas,
       drawer: NavigationDrawer(
+        backgroundColor: colors.card,
+        surfaceTintColor: Colors.transparent,
         selectedIndex: widget.navigationShell.currentIndex,
         onDestinationSelected: (index) {
           _goToBranch(index);
@@ -275,86 +387,88 @@ class _AppShellState extends State<AppShell> {
         },
         children: _buildDrawerChildren(
           context,
-          header: Padding(
-            padding: const EdgeInsets.fromLTRB(28, 24, 16, 8),
-            child: Text(
-              'Mega-Sena Conferência',
-              style: textTheme.titleMedium?.copyWith(
-                color: colorScheme.primary,
-                fontWeight: FontWeight.w600,
-              ),
+          header: const Padding(
+            padding: EdgeInsets.fromLTRB(
+              28,
+              AppSpacing.xxl,
+              AppSpacing.lg,
+              AppSpacing.sm,
             ),
+            child: _BrandHeader(),
           ),
         ),
       ),
       body: SafeArea(child: widget.navigationShell),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _mobileBarSelectedIndex(
-          widget.navigationShell.currentIndex,
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: colors.card,
+          border: Border(
+            top: BorderSide(color: colors.border),
+          ),
         ),
-        onDestinationSelected: _onMobileBarSelected,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'Início',
+        child: NavigationBar(
+          backgroundColor: colors.card,
+          selectedIndex: _mobileBarSelectedIndex(
+            widget.navigationShell.currentIndex,
           ),
-          NavigationDestination(
-            icon: Icon(Icons.confirmation_number_outlined),
-            selectedIcon: Icon(Icons.confirmation_number),
-            label: 'Bilhetes',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.casino_outlined),
-            selectedIcon: Icon(Icons.casino),
-            label: 'Sorteios',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.menu),
-            selectedIcon: Icon(Icons.menu_open),
-            label: 'Mais',
-          ),
-        ],
+          onDestinationSelected: _onMobileBarSelected,
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home),
+              label: 'Início',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.confirmation_number_outlined),
+              selectedIcon: Icon(Icons.confirmation_number),
+              label: 'Bilhetes',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.casino_outlined),
+              selectedIcon: Icon(Icons.casino),
+              label: 'Sorteios',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.menu),
+              selectedIcon: Icon(Icons.menu_open),
+              label: 'Mais',
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildExpandedSidebar(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
+    final colors = AppColors.of(context);
 
     return SizedBox(
       width: 260,
       child: NavigationDrawer(
         elevation: 0,
+        backgroundColor: colors.card,
+        surfaceTintColor: Colors.transparent,
         selectedIndex: widget.navigationShell.currentIndex,
         onDestinationSelected: _goToBranch,
         children: _buildDrawerChildren(
           context,
           header: Padding(
-            padding: const EdgeInsets.fromLTRB(28, 16, 12, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Mega-Sena',
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.titleMedium?.copyWith(
-                      color: colorScheme.primary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.menu_open),
-                  tooltip: 'Recolher menu',
-                  onPressed: () {
-                    setState(() {
-                      _desktopExpandedOverride = false;
-                    });
-                  },
-                ),
-              ],
+            padding: const EdgeInsets.fromLTRB(
+              28,
+              AppSpacing.lg,
+              AppSpacing.md,
+              AppSpacing.sm,
+            ),
+            child: _BrandHeader(
+              trailing: IconButton(
+                icon: const Icon(Icons.menu_open),
+                tooltip: 'Recolher menu',
+                onPressed: () {
+                  setState(() {
+                    _desktopExpandedOverride = false;
+                  });
+                },
+              ),
             ),
           ),
         ),
@@ -362,44 +476,57 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  Widget _buildCollapsedRail() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return SingleChildScrollView(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: IntrinsicHeight(
-              child: NavigationRail(
-                selectedIndex: widget.navigationShell.currentIndex,
-                onDestinationSelected: _goToBranch,
-                labelType: NavigationRailLabelType.all,
-                leading: IconButton(
-                  icon: const Icon(Icons.menu),
-                  tooltip: 'Expandir menu',
-                  onPressed: () {
-                    setState(() {
-                      _desktopExpandedOverride = true;
-                    });
-                  },
-                ),
-                destinations: [
-                  for (final destination in _appDestinations)
-                    NavigationRailDestination(
-                      icon: Icon(destination.icon),
-                      selectedIcon: Icon(destination.selectedIcon),
-                      label: Text(destination.label),
+  Widget _buildCollapsedRail(BuildContext context) {
+    final colors = AppColors.of(context);
+
+    return ColoredBox(
+      color: colors.card,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: IntrinsicHeight(
+                child: NavigationRail(
+                  backgroundColor: colors.card,
+                  selectedIndex: widget.navigationShell.currentIndex,
+                  onDestinationSelected: _goToBranch,
+                  labelType: NavigationRailLabelType.all,
+                  leading: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.sm,
                     ),
-                ],
+                    child: IconButton(
+                      icon: const Icon(Icons.menu),
+                      tooltip: 'Expandir menu',
+                      onPressed: () {
+                        setState(() {
+                          _desktopExpandedOverride = true;
+                        });
+                      },
+                    ),
+                  ),
+                  destinations: [
+                    for (final destination in _appDestinations)
+                      NavigationRailDestination(
+                        icon: Icon(destination.icon),
+                        selectedIcon: Icon(destination.selectedIcon),
+                        label: Text(destination.label),
+                      ),
+                  ],
+                ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < AppShell.desktopBreakpoint) {
@@ -410,15 +537,23 @@ class _AppShellState extends State<AppShell> {
             (constraints.maxWidth >= AppShell.expandedDesktopBreakpoint);
 
         return Scaffold(
+          backgroundColor: colors.canvas,
           body: Row(
             children: [
               if (isExpanded)
                 _buildExpandedSidebar(context)
               else
-                _buildCollapsedRail(),
-              const VerticalDivider(width: 1),
+                _buildCollapsedRail(context),
+              VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: colors.border,
+              ),
               Expanded(
-                child: SafeArea(child: widget.navigationShell),
+                child: ColoredBox(
+                  color: colors.canvas,
+                  child: SafeArea(child: widget.navigationShell),
+                ),
               ),
             ],
           ),

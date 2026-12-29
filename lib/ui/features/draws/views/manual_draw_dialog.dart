@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/draw_result.dart';
 import '../../../core/formatters/brl_formatter.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/volante_grid.dart';
 
 /// Diálogo para cadastrar ou editar um resultado manual provisório.
@@ -123,7 +124,7 @@ class _ManualDrawDialogState extends State<ManualDrawDialog> {
       firstDate: DateTime(1996, 3, 11),
       lastDate: DateTime(now.year + 2, 12, 31),
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
 
     setState(() {
       _selectedDate = picked;
@@ -181,7 +182,30 @@ class _ManualDrawDialogState extends State<ManualDrawDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppColors.of(context);
     final initiallyHasPrizes = widget.initialDraw?.hasPrizeBreakdown ?? false;
+
+    final contestField = TextField(
+      controller: _contestController,
+      enabled: !_isEditing,
+      keyboardType: TextInputType.number,
+      decoration: const InputDecoration(
+        labelText: 'Número do concurso',
+      ),
+    );
+
+    final dateField = TextField(
+      controller: _dateController,
+      decoration: InputDecoration(
+        labelText: 'Data (opcional)',
+        hintText: 'dd/MM/aaaa',
+        suffixIcon: IconButton(
+          tooltip: 'Selecionar data',
+          icon: const Icon(Icons.calendar_today_outlined),
+          onPressed: _pickDate,
+        ),
+      ),
+    );
 
     return AlertDialog(
       title: Text(
@@ -196,37 +220,29 @@ class _ManualDrawDialogState extends State<ManualDrawDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _contestController,
-                      enabled: !_isEditing,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Número do concurso',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextField(
-                      controller: _dateController,
-                      decoration: InputDecoration(
-                        labelText: 'Data (opcional)',
-                        hintText: 'dd/MM/aaaa',
-                        suffixIcon: IconButton(
-                          tooltip: 'Selecionar data',
-                          icon: const Icon(Icons.calendar_today_outlined),
-                          onPressed: _pickDate,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  if (constraints.maxWidth < 380) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        contestField,
+                        const SizedBox(height: AppSpacing.md),
+                        dateField,
+                      ],
+                    );
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: contestField),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(child: dateField),
+                    ],
+                  );
+                },
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.lg),
               VolanteGrid(
                 title: 'Selecione exatamente 6 dezenas',
                 selectedNumbers: _selectedNumbers,
@@ -239,49 +255,75 @@ class _ManualDrawDialogState extends State<ManualDrawDialog> {
                   });
                 },
               ),
-              const SizedBox(height: 12),
-              ExpansionTile(
-                initiallyExpanded: initiallyHasPrizes,
-                tilePadding: EdgeInsets.zero,
-                title: const Text('Rateios opcionais (Sena, Quina, Quadra)'),
-                childrenPadding: const EdgeInsets.only(top: 8, bottom: 8),
-                children: [
-                  TextField(
-                    controller: _senaPrizeController,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Prêmio Sena (R\$)',
-                      hintText: 'Ex.: 15000000,00',
-                    ),
+              const SizedBox(height: AppSpacing.md),
+              Material(
+                color: colors.subtleSurface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  side: BorderSide(color: colors.border),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: ExpansionTile(
+                  initiallyExpanded: initiallyHasPrizes,
+                  shape: const Border(),
+                  collapsedShape: const Border(),
+                  tilePadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
                   ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _quinaPrizeController,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Prêmio Quina (R\$)',
-                      hintText: 'Ex.: 45000,00',
-                    ),
+                  title: Text(
+                    'Rateios opcionais (Sena, Quina, Quadra)',
+                    style: theme.textTheme.titleSmall,
                   ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _quadraPrizeController,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Prêmio Quadra (R\$)',
-                      hintText: 'Ex.: 950,00',
-                    ),
+                  childrenPadding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    AppSpacing.sm,
+                    AppSpacing.md,
+                    AppSpacing.md,
                   ),
-                ],
+                  children: [
+                    TextField(
+                      controller: _senaPrizeController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: 'Prêmio Sena (R\$)',
+                        hintText: 'Ex.: 15000000,00',
+                        filled: true,
+                        fillColor: colors.card,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm + 2),
+                    TextField(
+                      controller: _quinaPrizeController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: 'Prêmio Quina (R\$)',
+                        hintText: 'Ex.: 45000,00',
+                        filled: true,
+                        fillColor: colors.card,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm + 2),
+                    TextField(
+                      controller: _quadraPrizeController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: 'Prêmio Quadra (R\$)',
+                        hintText: 'Ex.: 950,00',
+                        filled: true,
+                        fillColor: colors.card,
+                      ),
+                    ),
+                  ],
+                ),
               ),
               if (_validationError != null) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.sm),
                 Text(
                   _validationError!,
                   style: theme.textTheme.bodySmall?.copyWith(

@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/draw_result.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/divergence_alert_banner.dart';
+import '../../../core/widgets/page_scaffold.dart';
 import '../view_models/draws_view_model.dart';
 import 'manual_draw_dialog.dart';
 import 'widgets/draw_card.dart';
@@ -47,44 +49,13 @@ class _DrawsViewState extends State<DrawsView> {
   }
 
   Future<void> _openSyncContestDialog() async {
-    final controller = TextEditingController();
     final contestNumber = await showDialog<int>(
       context: context,
-      builder: (dialogContext) {
-        void submit(String raw) {
-          final parsed = int.tryParse(raw.trim());
-          if (parsed != null && parsed >= 1) {
-            Navigator.of(dialogContext).pop(parsed);
-          }
-        }
-
-        return AlertDialog(
-          title: const Text('Buscar concurso específico'),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Número do concurso',
-              hintText: 'Ex.: 2850',
-            ),
-            onSubmitted: submit,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () => submit(controller.text),
-              child: const Text('Buscar'),
-            ),
-          ],
-        );
-      },
+      builder: (_) => const _SyncContestDialog(),
     );
-    controller.dispose();
-    if (contestNumber != null) await widget.viewModel.syncContest(contestNumber);
+    if (contestNumber != null && mounted) {
+      await widget.viewModel.syncContest(contestNumber);
+    }
   }
 
   Future<void> _confirmDeleteManual(DrawResult draw) async {
@@ -112,8 +83,6 @@ class _DrawsViewState extends State<DrawsView> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
     final viewModel = widget.viewModel;
 
     return ListenableBuilder(
@@ -125,25 +94,20 @@ class _DrawsViewState extends State<DrawsView> {
             outcome.replacedManualDraw &&
             (outcome.diff?.hasDivergence ?? false);
 
-        return Padding(
-          padding: const EdgeInsets.all(16),
+        return PageContainer(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Sorteios',
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+              PageHeader(
+                title: 'Sorteios',
+                subtitle: '${viewModel.draws.length} concurso(s) salvo(s) localmente',
+                trailing: FilledButton.icon(
+                  onPressed: viewModel.isBusy ? null : viewModel.syncLatest,
+                  icon: const Icon(Icons.sync, size: 18),
+                  label: const Text('Sincronizar último'),
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                '${viewModel.draws.length} concurso(s) salvo(s) localmente',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               TextField(
                 controller: _searchController,
                 onChanged: viewModel.setSearchQuery,
@@ -162,16 +126,11 @@ class _DrawsViewState extends State<DrawsView> {
                         ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.sm),
               Wrap(
-                spacing: 8,
-                runSpacing: 8,
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
                 children: [
-                  FilledButton.icon(
-                    onPressed: viewModel.isBusy ? null : viewModel.syncLatest,
-                    icon: const Icon(Icons.sync, size: 18),
-                    label: const Text('Sincronizar último'),
-                  ),
                   OutlinedButton.icon(
                     onPressed: viewModel.isBusy ? null : _openSyncContestDialog,
                     icon: const Icon(Icons.manage_search, size: 18),
@@ -190,11 +149,14 @@ class _DrawsViewState extends State<DrawsView> {
                 ],
               ),
               if (viewModel.isBusy) ...[
-                const SizedBox(height: 12),
-                const LinearProgressIndicator(),
+                const SizedBox(height: AppSpacing.md),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  child: const LinearProgressIndicator(minHeight: 3),
+                ),
               ],
               if (hasDivergence) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.md),
                 DivergenceAlertBanner(
                   outcome: outcome,
                   onDismiss: viewModel.clearMessages,
@@ -202,14 +164,14 @@ class _DrawsViewState extends State<DrawsView> {
                 ),
               ] else if (viewModel.errorMessage != null ||
                   viewModel.statusMessage != null) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.md),
                 DrawsFeedbackBanner(
                   message: (viewModel.errorMessage ?? viewModel.statusMessage)!,
                   isError: viewModel.errorMessage != null,
                   onDismiss: viewModel.clearMessages,
                 ),
               ],
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.lg),
               Expanded(
                 child: draws.isEmpty
                     ? EmptyDrawsState(
@@ -218,7 +180,8 @@ class _DrawsViewState extends State<DrawsView> {
                       )
                     : ListView.separated(
                         itemCount: draws.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 12),
+                        separatorBuilder: (_, _) =>
+                            const SizedBox(height: AppSpacing.md),
                         itemBuilder: (context, index) {
                           final draw = draws[index];
                           return DrawCard(
@@ -237,6 +200,63 @@ class _DrawsViewState extends State<DrawsView> {
           ),
         );
       },
+    );
+  }
+}
+
+class _SyncContestDialog extends StatefulWidget {
+  const _SyncContestDialog();
+
+  @override
+  State<_SyncContestDialog> createState() => _SyncContestDialogState();
+}
+
+class _SyncContestDialogState extends State<_SyncContestDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit(String raw) {
+    final parsed = int.tryParse(raw.trim());
+    if (parsed != null && parsed >= 1) {
+      Navigator.of(context).pop(parsed);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Buscar concurso específico'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        decoration: const InputDecoration(
+          labelText: 'Número do concurso',
+          hintText: 'Ex.: 2850',
+        ),
+        onSubmitted: _submit,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => _submit(_controller.text),
+          child: const Text('Buscar'),
+        ),
+      ],
     );
   }
 }

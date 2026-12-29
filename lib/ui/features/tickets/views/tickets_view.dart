@@ -2,6 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/ticket.dart';
 import '../../../core/formatters/brl_formatter.dart';
+import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/app_empty_state.dart';
+import '../../../core/widgets/page_scaffold.dart';
 import '../view_models/tickets_view_model.dart';
 import 'ticket_detail_view.dart';
 import 'ticket_form_dialog.dart';
@@ -13,60 +16,113 @@ class TicketsView extends StatelessWidget {
     required this.viewModel,
   });
 
+  static const double _desktopActionBreakpoint = 600;
+
   final TicketsViewModel viewModel;
+
+  void _openCreateDialog(BuildContext context) {
+    TicketFormDialog.show(
+      context,
+      viewModel: viewModel,
+    );
+  }
+
+  String _buildSubtitle() {
+    if (viewModel.isLoading) {
+      return 'Carregando bilhetes...';
+    }
+    final total = viewModel.tickets.length;
+    if (total == 0) {
+      return 'Acompanhe apostas avulsas, teimosinhas e bolões.';
+    }
+    final filtered = viewModel.filteredTickets.length;
+    if (viewModel.activeFilter == TicketFilter.all) {
+      return '$total ${total == 1 ? 'bilhete cadastrado' : 'bilhetes cadastrados'}';
+    }
+    return '$filtered de $total ${total == 1 ? 'bilhete' : 'bilhetes'} no filtro atual';
+  }
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+
     return ListenableBuilder(
       listenable: viewModel,
       builder: (context, _) {
         final tickets = viewModel.filteredTickets;
+        final hasAnyTicket = viewModel.tickets.isNotEmpty;
+        final showHeaderAction =
+            !viewModel.isLoading && (tickets.isNotEmpty || hasAnyTicket);
+        final showMobileFab = !viewModel.isLoading && tickets.isNotEmpty;
 
-        return Scaffold(
-          appBar: AppBar(
-            title: const Text('Meus Bilhetes'),
-          ),
-          floatingActionButton: FloatingActionButton.extended(
-            onPressed: () => TicketFormDialog.show(
-              context,
-              viewModel: viewModel,
-            ),
-            icon: const Icon(Icons.add),
-            label: const Text('Novo Bilhete'),
-          ),
-          body: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final availableWidth = constraints.hasBoundedWidth
+                ? constraints.maxWidth
+                : MediaQuery.sizeOf(context).width;
+            final isDesktop = availableWidth >= _desktopActionBreakpoint;
+
+            return Scaffold(
+              backgroundColor: colors.canvas,
+              floatingActionButton: (!isDesktop && showMobileFab)
+                  ? FloatingActionButton.extended(
+                      onPressed: () => _openCreateDialog(context),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Novo Bilhete'),
+                    )
+                  : null,
+              body: PageContainer(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _buildFilterChip(
-                      filter: TicketFilter.all,
-                      label: 'Todos',
+                    PageHeader(
+                      title: 'Meus Bilhetes',
+                      subtitle: _buildSubtitle(),
+                      trailing: (isDesktop && showHeaderAction)
+                          ? FilledButton.icon(
+                              onPressed: () => _openCreateDialog(context),
+                              icon: const Icon(Icons.add),
+                              label: const Text('Novo Bilhete'),
+                            )
+                          : null,
                     ),
-                    _buildFilterChip(
-                      filter: TicketFilter.single,
-                      label: 'Avulso',
+                    const SizedBox(height: AppSpacing.md),
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
+                      children: [
+                        _buildFilterChip(
+                          filter: TicketFilter.all,
+                          label: 'Todos',
+                        ),
+                        _buildFilterChip(
+                          filter: TicketFilter.single,
+                          label: 'Avulso',
+                        ),
+                        _buildFilterChip(
+                          filter: TicketFilter.teimosinha,
+                          label: 'Teimosinha',
+                        ),
+                        _buildFilterChip(
+                          filter: TicketFilter.bolao,
+                          label: 'Bolão',
+                        ),
+                      ],
                     ),
-                    _buildFilterChip(
-                      filter: TicketFilter.teimosinha,
-                      label: 'Teimosinha',
-                    ),
-                    _buildFilterChip(
-                      filter: TicketFilter.bolao,
-                      label: 'Bolão',
+                    const SizedBox(height: AppSpacing.lg),
+                    Expanded(
+                      child: _buildBody(
+                        context,
+                        tickets,
+                        hasAnyTicket: hasAnyTicket,
+                        isDesktop: isDesktop,
+                      ),
                     ),
                   ],
                 ),
               ),
-              Expanded(
-                child: _buildBody(context, tickets),
-              ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
@@ -83,26 +139,29 @@ class TicketsView extends StatelessWidget {
     );
   }
 
-  Widget _buildBody(BuildContext context, List<Ticket> tickets) {
+  Widget _buildBody(
+    BuildContext context,
+    List<Ticket> tickets, {
+    required bool hasAnyTicket,
+    required bool isDesktop,
+  }) {
     if (viewModel.isLoading) {
       return const Center(child: CircularProgressIndicator());
     }
 
     if (tickets.isEmpty) {
       return _EmptyTicketsState(
-        hasAnyTicket: viewModel.tickets.isNotEmpty,
-        onNewTicket: () => TicketFormDialog.show(
-          context,
-          viewModel: viewModel,
-        ),
+        hasAnyTicket: hasAnyTicket,
+        showCreateAction: !hasAnyTicket || !isDesktop,
+        onNewTicket: () => _openCreateDialog(context),
         onClearFilter: () => viewModel.setFilter(TicketFilter.all),
       );
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+      padding: EdgeInsets.only(bottom: isDesktop ? AppSpacing.lg : 88),
       itemCount: tickets.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 12),
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
       itemBuilder: (context, index) {
         final ticket = tickets[index];
         final statuses = viewModel.checkTicketForContests(ticket);
@@ -138,6 +197,7 @@ class _TicketCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final colors = AppColors.of(context);
     final contestRange = ticket.isTeimosinha
         ? '#${ticket.startContest}–#${ticket.endContest}'
         : '#${ticket.startContest}';
@@ -147,96 +207,143 @@ class _TicketCard extends StatelessWidget {
 
     final statusSummary = _summarizeStatuses(ticket, statuses);
 
+    final (statusBg, statusFg, statusBorder) = switch (statusSummary.tone) {
+      _StatusTone.win => (
+        colors.positiveContainer,
+        colors.onPositiveContainer,
+        colors.positive.withValues(alpha: 0.30),
+      ),
+      _StatusTone.warning => (
+        colors.warningContainer,
+        colors.onWarningContainer,
+        colors.warning.withValues(alpha: 0.35),
+      ),
+      _StatusTone.neutral => (
+        colors.subtleSurface,
+        colors.textMuted,
+        colors.border,
+      ),
+    };
+
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg,
+                vertical: AppSpacing.sm,
+              ),
+              decoration: BoxDecoration(
+                color: colors.subtleSurface,
+                border: Border(
+                  bottom: BorderSide(color: colors.border),
+                ),
+              ),
+              child: Row(
                 children: [
+                  Icon(
+                    Icons.confirmation_number_outlined,
+                    size: 16,
+                    color: colors.textMuted,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Concurso $contestRange • '
-                          '${ticket.games.length} '
-                          '${ticket.games.length == 1 ? 'jogo' : 'jogos'}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
+                    child: Text(
+                      'Concurso $contestRange • '
+                      '${ticket.games.length} '
+                      '${ticket.games.length == 1 ? 'jogo' : 'jogos'}',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colors.textMuted,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                  Icon(
+                    Icons.chevron_right,
+                    size: 18,
+                    color: colors.textMuted,
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        BrlFormatter.formatCurrency(ticket.amountPaid),
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: colorScheme.onSurface,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                      Text(
-                        'Pago',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
+                      const SizedBox(width: AppSpacing.md),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            BrlFormatter.formatCurrency(ticket.amountPaid),
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              color: colorScheme.onSurface,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            'Pago',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs + 2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (ticket.isTeimosinha)
+                        _Badge(
+                          label: 'Teimosinha (${ticket.contestCount}x)',
+                          backgroundColor: colors.manualContainer,
+                          foregroundColor: colors.onManualContainer,
+                          borderColor: colors.manual.withValues(alpha: 0.25),
                         ),
+                      if (ticket.isBolao)
+                        _Badge(
+                          label:
+                              'Bolão ${ticket.myShares}/${ticket.totalShares} cotas',
+                          backgroundColor: colors.subtleSurface,
+                          foregroundColor: colorScheme.onSurface,
+                          borderColor: colors.border,
+                        ),
+                      _Badge(
+                        label: statusSummary.label,
+                        backgroundColor: statusBg,
+                        foregroundColor: statusFg,
+                        borderColor: statusBorder,
                       ),
                     ],
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (ticket.isTeimosinha)
-                    _Badge(
-                      label: 'Teimosinha (${ticket.contestCount}x)',
-                      backgroundColor: colorScheme.secondaryContainer,
-                      foregroundColor: colorScheme.onSecondaryContainer,
-                    ),
-                  if (ticket.isBolao)
-                    _Badge(
-                      label:
-                          'Bolão ${ticket.myShares}/${ticket.totalShares} cotas',
-                      backgroundColor: colorScheme.tertiaryContainer,
-                      foregroundColor: colorScheme.onTertiaryContainer,
-                    ),
-                  _Badge(
-                    label: statusSummary.label,
-                    backgroundColor: statusSummary.isHighlight
-                        ? colorScheme.primaryContainer
-                        : statusSummary.isWarning
-                        ? colorScheme.errorContainer
-                        : colorScheme.surfaceContainerHighest,
-                    foregroundColor: statusSummary.isHighlight
-                        ? colorScheme.onPrimaryContainer
-                        : statusSummary.isWarning
-                        ? colorScheme.onErrorContainer
-                        : colorScheme.onSurfaceVariant,
-                  ),
-                ],
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -277,13 +384,13 @@ class _TicketCard extends StatelessWidget {
       if (hasSenaAccumulated) {
         return const _StatusSummary(
           label: 'Sena acumulada',
-          isWarning: true,
+          tone: _StatusTone.warning,
         );
       }
       if (hasPendingRateio) {
         return const _StatusSummary(
           label: 'Premiado • Rateio pendente',
-          isHighlight: true,
+          tone: _StatusTone.warning,
         );
       }
       if (hasKnownPrize) {
@@ -292,12 +399,12 @@ class _TicketCard extends StatelessWidget {
             : totalGrossPrize;
         return _StatusSummary(
           label: 'Premiado: ${BrlFormatter.formatCurrency(prizeToShow)}',
-          isHighlight: true,
+          tone: _StatusTone.win,
         );
       }
       return const _StatusSummary(
         label: 'Premiado',
-        isHighlight: true,
+        tone: _StatusTone.win,
       );
     }
 
@@ -311,16 +418,16 @@ class _TicketCard extends StatelessWidget {
   }
 }
 
+enum _StatusTone { neutral, win, warning }
+
 class _StatusSummary {
   const _StatusSummary({
     required this.label,
-    this.isHighlight = false,
-    this.isWarning = false,
+    this.tone = _StatusTone.neutral,
   });
 
   final String label;
-  final bool isHighlight;
-  final bool isWarning;
+  final _StatusTone tone;
 }
 
 class _Badge extends StatelessWidget {
@@ -328,25 +435,32 @@ class _Badge extends StatelessWidget {
     required this.label,
     required this.backgroundColor,
     required this.foregroundColor,
+    required this.borderColor,
   });
 
   final String label;
   final Color backgroundColor;
   final Color foregroundColor;
+  final Color borderColor;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm + 2,
+        vertical: AppSpacing.xs,
+      ),
       decoration: BoxDecoration(
         color: backgroundColor,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: Border.all(color: borderColor),
       ),
       child: Text(
         label,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
           color: foregroundColor,
           fontWeight: FontWeight.w600,
+          fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
     );
@@ -356,65 +470,58 @@ class _Badge extends StatelessWidget {
 class _EmptyTicketsState extends StatelessWidget {
   const _EmptyTicketsState({
     required this.hasAnyTicket,
+    required this.showCreateAction,
     required this.onNewTicket,
     required this.onClearFilter,
   });
 
   final bool hasAnyTicket;
+  final bool showCreateAction;
   final VoidCallback onNewTicket;
   final VoidCallback onClearFilter;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final Widget action;
+    if (hasAnyTicket) {
+      action = showCreateAction
+          ? Wrap(
+              alignment: WrapAlignment.center,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: [
+                OutlinedButton(
+                  onPressed: onClearFilter,
+                  child: const Text('Mostrar todos'),
+                ),
+                FilledButton.icon(
+                  onPressed: onNewTicket,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Novo Bilhete'),
+                ),
+              ],
+            )
+          : OutlinedButton(
+              onPressed: onClearFilter,
+              child: const Text('Mostrar todos'),
+            );
+    } else {
+      action = FilledButton.icon(
+        onPressed: onNewTicket,
+        icon: const Icon(Icons.add),
+        label: const Text('Novo Bilhete'),
+      );
+    }
 
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.confirmation_number_outlined,
-              size: 48,
-              color: colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              hasAnyTicket
-                  ? 'Nenhum bilhete para este filtro'
-                  : 'Nenhum bilhete cadastrado',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              hasAnyTicket
-                  ? 'Altere o filtro para visualizar seus outros bilhetes.'
-                  : 'Cadastre um bilhete avulso, Teimosinha ou Bolão para começar a conferir.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            if (hasAnyTicket)
-              OutlinedButton(
-                onPressed: onClearFilter,
-                child: const Text('Mostrar todos'),
-              )
-            else
-              FilledButton.icon(
-                onPressed: onNewTicket,
-                icon: const Icon(Icons.add),
-                label: const Text('Novo Bilhete'),
-              ),
-          ],
-        ),
-      ),
+    return AppEmptyState(
+      icon: Icons.confirmation_number_outlined,
+      title: hasAnyTicket
+          ? 'Nenhum bilhete para este filtro'
+          : 'Nenhum bilhete cadastrado',
+      description: hasAnyTicket
+          ? 'Altere o filtro para visualizar seus outros bilhetes.'
+          : 'Cadastre um bilhete avulso, Teimosinha ou Bolão para começar a conferir.',
+      action: action,
     );
   }
 }

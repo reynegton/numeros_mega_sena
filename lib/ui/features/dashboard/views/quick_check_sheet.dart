@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/check_result.dart';
+import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/app_banner.dart';
 import '../../../core/widgets/volante_grid.dart';
 import '../view_models/dashboard_view_model.dart';
 
@@ -21,7 +23,8 @@ class QuickCheckSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      showDragHandle: true,
+      showDragHandle: false,
+      constraints: const BoxConstraints(maxWidth: 640),
       builder: (context) => QuickCheckSheet(viewModel: viewModel),
     );
   }
@@ -133,7 +136,7 @@ class _QuickCheckSheetState extends State<QuickCheckSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colors = AppColors.of(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     final simulation =
@@ -148,18 +151,62 @@ class _QuickCheckSheetState extends State<QuickCheckSheet> {
           maxHeight: MediaQuery.sizeOf(context).height * 0.9,
         ),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.xl,
+            AppSpacing.md,
+            AppSpacing.xl,
+            AppSpacing.xxl,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                'Conferência Rápida / Manual',
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: colors.border,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.lg),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Conferência Rápida / Manual',
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          'Simule dezenas sem salvar ou registre um resultado provisório.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  IconButton(
+                    tooltip: 'Fechar',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(
+                      Icons.close,
+                      color: colors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.lg),
               SegmentedButton<QuickCheckMode>(
                 segments: const [
                   ButtonSegment(
@@ -181,46 +228,67 @@ class _QuickCheckSheetState extends State<QuickCheckSheet> {
                   });
                 },
               ),
-              const SizedBox(height: 16),
-              VolanteGrid(
-                selectedNumbers: _selectedNumbers.toSet(),
-                minSelection: 6,
-                maxSelection: 6,
-                title: 'Dezenas sorteadas',
-                onChanged: (next) {
-                  setState(() {
-                    _selectedNumbers = next;
-                    _validationError = null;
-                  });
-                },
-              ),
-              const SizedBox(height: 16),
-              if (_validationError != null) ...[
-                Text(
-                  _validationError!,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colorScheme.error,
-                    fontWeight: FontWeight.w600,
-                  ),
+              const SizedBox(height: AppSpacing.xl),
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                decoration: BoxDecoration(
+                  color: colors.subtleSurface,
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                  border: Border.all(color: colors.border),
                 ),
-                const SizedBox(height: 12),
+                child: VolanteGrid(
+                  selectedNumbers: _selectedNumbers.toSet(),
+                  minSelection: 6,
+                  maxSelection: 6,
+                  title: 'Dezenas sorteadas',
+                  onChanged: (next) {
+                    setState(() {
+                      _selectedNumbers = next;
+                      _validationError = null;
+                    });
+                  },
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              if (_validationError != null) ...[
+                AppBanner(
+                  tone: AppBannerTone.error,
+                  message: _validationError!,
+                ),
+                const SizedBox(height: AppSpacing.md),
               ],
               if (_mode == QuickCheckMode.simulate) ...[
                 if (simulation == null)
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Text(
-                        'Selecione 6 dezenas para testar instantaneamente contra seus bilhetes ativos e favoritos.',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
+                  Container(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    decoration: BoxDecoration(
+                      color: colors.subtleSurface,
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      border: Border.all(color: colors.border),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          size: 18,
+                          color: colors.textMuted,
                         ),
-                      ),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: Text(
+                            'Selecione 6 dezenas para testar instantaneamente contra seus bilhetes ativos e favoritos.',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.textMuted,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   )
                 else ...[
                   _SimulationResultsSection(simulation: simulation),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: AppSpacing.lg),
                   OutlinedButton.icon(
                     key: const Key('switch_to_manual_button'),
                     onPressed: () {
@@ -229,7 +297,7 @@ class _QuickCheckSheetState extends State<QuickCheckSheet> {
                         _validationError = null;
                       });
                     },
-                    icon: const Icon(Icons.save_outlined),
+                    icon: const Icon(Icons.save_outlined, size: 18),
                     label: const Text('Salvar como Manual / Provisório'),
                   ),
                 ],
@@ -243,54 +311,73 @@ class _QuickCheckSheetState extends State<QuickCheckSheet> {
                     hintText: 'Ex.: 2851',
                   ),
                 ),
-                const SizedBox(height: 12),
-                Card(
-                  child: ExpansionTile(
-                    key: const Key('optional_prize_tile'),
-                    title: const Text('Rateio opcional'),
-                    subtitle: const Text('Sena, Quina e Quadra'),
-                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    children: [
-                      const SizedBox(height: 8),
-                      TextFormField(
-                        key: const Key('manual_sena_prize_field'),
-                        controller: _senaPrizeController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: const InputDecoration(
-                          labelText: 'Prêmio Sena (R\$)',
-                          hintText: 'Ex.: 15000000,00',
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      TextFormField(
-                        key: const Key('manual_quina_prize_field'),
-                        controller: _quinaPrizeController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: const InputDecoration(
-                          labelText: 'Prêmio Quina (R\$)',
-                          hintText: 'Ex.: 45000,00',
+                const SizedBox(height: AppSpacing.md),
+                Material(
+                  color: colors.card,
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    side: BorderSide(color: colors.border),
+                  ),
+                  child: Theme(
+                    data: theme.copyWith(dividerColor: Colors.transparent),
+                    child: ExpansionTile(
+                      key: const Key('optional_prize_tile'),
+                      title: const Text('Rateio opcional'),
+                      subtitle: Text(
+                        'Sena, Quina e Quadra',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.textMuted,
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      TextFormField(
-                        key: const Key('manual_quadra_prize_field'),
-                        controller: _quadraPrizeController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: const InputDecoration(
-                          labelText: 'Prêmio Quadra (R\$)',
-                          hintText: 'Ex.: 950,00',
-                        ),
+                      childrenPadding: const EdgeInsets.fromLTRB(
+                        AppSpacing.lg,
+                        0,
+                        AppSpacing.lg,
+                        AppSpacing.lg,
                       ),
-                    ],
+                      children: [
+                        const SizedBox(height: AppSpacing.sm),
+                        TextFormField(
+                          key: const Key('manual_sena_prize_field'),
+                          controller: _senaPrizeController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: 'Prêmio Sena (R\$)',
+                            hintText: 'Ex.: 15000000,00',
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        TextFormField(
+                          key: const Key('manual_quina_prize_field'),
+                          controller: _quinaPrizeController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: 'Prêmio Quina (R\$)',
+                            hintText: 'Ex.: 45000,00',
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        TextFormField(
+                          key: const Key('manual_quadra_prize_field'),
+                          controller: _quadraPrizeController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: 'Prêmio Quadra (R\$)',
+                            hintText: 'Ex.: 950,00',
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.lg),
                 FilledButton.icon(
                   key: const Key('save_manual_button'),
                   onPressed: _isSaving ? null : _saveManual,
@@ -300,7 +387,7 @@ class _QuickCheckSheetState extends State<QuickCheckSheet> {
                           height: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.save_outlined),
+                      : const Icon(Icons.save_outlined, size: 18),
                   label: Text(_isSaving ? 'Salvando...' : 'Salvar'),
                 ),
               ],
@@ -320,7 +407,7 @@ class _SimulationResultsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colors = AppColors.of(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -331,45 +418,51 @@ class _SimulationResultsSection extends StatelessWidget {
             fontWeight: FontWeight.w700,
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpacing.md),
         Text(
           'Bilhetes ativos (${simulation.tickets.length})',
           style: theme.textTheme.labelLarge?.copyWith(
+            color: colors.textMuted,
             fontWeight: FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: AppSpacing.sm),
         if (simulation.tickets.isEmpty)
           Text(
             'Nenhum bilhete ativo cadastrado.',
             style: theme.textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
+              color: colors.textMuted,
             ),
           )
         else
-          for (final ticketResult in simulation.tickets) ...[
-            _SimulatedTicketCard(result: ticketResult),
-            const SizedBox(height: 8),
+          for (var i = 0; i < simulation.tickets.length; i++) ...[
+            _SimulatedTicketCard(result: simulation.tickets[i]),
+            if (i < simulation.tickets.length - 1)
+              const SizedBox(height: AppSpacing.sm),
           ],
-        const SizedBox(height: 8),
+        const SizedBox(height: AppSpacing.lg),
         Text(
           'Favoritos (${simulation.favorites.length})',
           style: theme.textTheme.labelLarge?.copyWith(
+            color: colors.textMuted,
             fontWeight: FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: AppSpacing.sm),
         if (simulation.favorites.isEmpty)
           Text(
             'Nenhum jogo favorito cadastrado.',
             style: theme.textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
+              color: colors.textMuted,
             ),
           )
         else
-          for (final favoriteResult in simulation.favorites) ...[
-            _SimulatedGameRow(result: favoriteResult),
-            const SizedBox(height: 6),
+          for (var i = 0; i < simulation.favorites.length; i++) ...[
+            _SimulatedGameRow(result: simulation.favorites[i]),
+            if (i < simulation.favorites.length - 1)
+              const SizedBox(height: AppSpacing.sm),
           ],
       ],
     );
@@ -384,6 +477,7 @@ class _SimulatedTicketCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppColors.of(context);
     final ticket = result.ticket;
     final title = (ticket.title != null && ticket.title!.trim().isNotEmpty)
         ? ticket.title!
@@ -393,33 +487,39 @@ class _SimulatedTicketCard extends StatelessWidget {
       (best, game) => game.hitCount > best ? game.hitCount : best,
     );
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: colors.subtleSurface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: colors.border),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
-                  Text(
-                    '${ticket.games.length} jogo(s)',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${ticket.games.length} jogo(s)',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.textMuted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            _HitChip(hits: maxHits),
-          ],
-        ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          _HitChip(hits: maxHits),
+        ],
       ),
     );
   }
@@ -433,24 +533,29 @@ class _SimulatedGameRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppColors.of(context);
     final label = result.game.label ?? 'Favorito';
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                label,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: colors.subtleSurface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: colors.border),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
               ),
             ),
-            _HitChip(hits: result.hitCount),
-          ],
-        ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          _HitChip(hits: result.hitCount),
+        ],
       ),
     );
   }
@@ -463,7 +568,7 @@ class _HitChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colors = AppColors.of(context);
     final isWin = hits >= 4;
 
     final label = switch (hits) {
@@ -476,18 +581,20 @@ class _HitChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: isWin
-            ? colorScheme.primaryContainer
-            : colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(999),
+        color: isWin ? colors.positiveContainer : colors.card,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: Border.all(
+          color: isWin
+              ? colors.positive.withValues(alpha: 0.25)
+              : colors.border,
+        ),
       ),
       child: Text(
         label,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: isWin
-              ? colorScheme.onPrimaryContainer
-              : colorScheme.onSurfaceVariant,
+          color: isWin ? colors.onPositiveContainer : colors.textMuted,
           fontWeight: FontWeight.w700,
+          fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
     );

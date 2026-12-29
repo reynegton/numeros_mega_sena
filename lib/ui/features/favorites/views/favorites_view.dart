@@ -6,7 +6,10 @@ import '../../../../domain/models/draw_result.dart';
 import '../../../../domain/models/favorite_game.dart';
 import '../../../../domain/use_cases/prize_calculator.dart';
 import '../../../core/formatters/brl_formatter.dart';
+import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/number_ball.dart';
+import '../../../core/widgets/page_scaffold.dart';
 import '../../../core/widgets/volante_grid.dart';
 import '../view_models/favorites_view_model.dart';
 
@@ -77,11 +80,18 @@ class FavoritesView extends StatelessWidget {
     );
     if (confirmed != true) return;
 
-    await viewModel.deleteFavorite(favorite.id);
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Favorito "${favorite.name}" excluído.')),
-    );
+    try {
+      await viewModel.deleteFavorite(favorite.id);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Favorito "${favorite.name}" excluído.')),
+      );
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erro ao excluir favorito: $error')),
+      );
+    }
   }
 
   Future<void> _betOnNextContest(
@@ -109,61 +119,46 @@ class FavoritesView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
     return ListenableBuilder(
       listenable: viewModel,
       builder: (context, _) {
         final favorites = viewModel.favorites;
         final latestDraw = viewModel.latestDraw;
 
-        return Padding(
-          padding: const EdgeInsets.all(16),
+        return PageContainer(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Favoritos / Fixos',
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Próximo concurso sugerido: #${viewModel.suggestedNextContest}'
-                        '${latestDraw != null ? ' • Último: #${latestDraw.contestNumber}' : ''}',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                  FilledButton.icon(
-                    onPressed: () => _openEditor(context),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Novo favorito'),
-                  ),
-                ],
+              PageHeader(
+                title: 'Favoritos / Fixos',
+                subtitle:
+                    'Próximo concurso sugerido: #${viewModel.suggestedNextContest}'
+                    '${latestDraw != null ? ' • Último: #${latestDraw.contestNumber}' : ''}',
+                trailing: FilledButton.icon(
+                  onPressed: () => _openEditor(context),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Novo favorito'),
+                ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.lg),
               Expanded(
                 child: favorites.isEmpty
-                    ? _EmptyFavoritesState(
-                        onCreate: () => _openEditor(context),
+                    ? AppEmptyState(
+                        icon: Icons.star_outline_rounded,
+                        title: 'Nenhum favorito cadastrado',
+                        description:
+                            'Salve suas dezenas fixas para apostar em 1 clique ou testar '
+                            'no histórico de sorteios.',
+                        action: FilledButton.icon(
+                          onPressed: () => _openEditor(context),
+                          icon: const Icon(Icons.add, size: 18),
+                          label: const Text('Criar primeiro favorito'),
+                        ),
                       )
                     : ListView.separated(
                         itemCount: favorites.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 12),
+                        separatorBuilder: (_, _) =>
+                            const SizedBox(height: AppSpacing.md),
                         itemBuilder: (context, index) {
                           final favorite = favorites[index];
                           final latestCheck = viewModel.checkAgainstLatest(
@@ -223,12 +218,14 @@ class _FavoriteCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final colors = AppColors.of(context);
     final matchedSet = latestCheck?.matchedNumbers.toSet() ?? const <int>{};
     final hitCount = latestCheck?.hitCount ?? 0;
+    final isWinningHit = hitCount >= 4;
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -245,55 +242,64 @@ class _FavoriteCard extends StatelessWidget {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(height: AppSpacing.xs),
                       Text(
                         '${favorite.numbers.length} dezenas • '
                         '${BrlFormatter.formatCurrency(estimatedCost)}',
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
+                          color: colors.textMuted,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],
                   ),
                 ),
-                if (latestDraw != null)
+                if (latestDraw != null) ...[
+                  const SizedBox(width: AppSpacing.md),
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
-                      vertical: 4,
+                      vertical: AppSpacing.xs,
                     ),
                     decoration: BoxDecoration(
-                      color: hitCount >= 4
-                          ? colorScheme.primaryContainer
-                          : colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(999),
+                      color: isWinningHit
+                          ? colors.positiveContainer
+                          : colors.subtleSurface,
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                      border: Border.all(
+                        color: isWinningHit
+                            ? colors.positive.withValues(alpha: 0.32)
+                            : colors.border,
+                      ),
                     ),
                     child: Text(
                       '#${latestDraw!.contestNumber}: $hitCount '
                       '${hitCount == 1 ? 'acerto' : 'acertos'}',
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontWeight: FontWeight.w700,
-                        color: hitCount >= 4
-                            ? colorScheme.onPrimaryContainer
-                            : colorScheme.onSurfaceVariant,
+                        color: isWinningHit
+                            ? colors.onPositiveContainer
+                            : colors.textMuted,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
+                ],
               ],
             ),
             if (favorite.notes != null && favorite.notes!.trim().isNotEmpty) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.sm),
               Text(
                 favorite.notes!,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
+                  color: colors.textMuted,
                 ),
               ),
             ],
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
               children: [
                 for (final number in favorite.numbers)
                   NumberBall(
@@ -304,10 +310,13 @@ class _FavoriteCard extends StatelessWidget {
                   ),
               ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: AppSpacing.md),
+            const Divider(),
+            const SizedBox(height: AppSpacing.sm),
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 FilledButton.icon(
                   onPressed: onBetNext,
@@ -319,82 +328,33 @@ class _FavoriteCard extends StatelessWidget {
                   icon: const Icon(Icons.history, size: 18),
                   label: const Text('Testar no histórico'),
                 ),
-                OutlinedButton.icon(
+                TextButton.icon(
                   onPressed: onEdit,
-                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  style: TextButton.styleFrom(
+                    foregroundColor: colorScheme.onSurface,
+                  ),
+                  icon: Icon(
+                    Icons.edit_outlined,
+                    size: 18,
+                    color: colors.textMuted,
+                  ),
                   label: const Text('Editar'),
                 ),
                 TextButton.icon(
                   onPressed: onDelete,
+                  style: TextButton.styleFrom(
+                    foregroundColor: colorScheme.error,
+                  ),
                   icon: Icon(
                     Icons.delete_outline,
                     size: 18,
                     color: colorScheme.error,
                   ),
-                  label: Text(
-                    'Excluir',
-                    style: TextStyle(color: colorScheme.error),
-                  ),
+                  label: const Text('Excluir'),
                 ),
               ],
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _EmptyFavoritesState extends StatelessWidget {
-  const _EmptyFavoritesState({required this.onCreate});
-
-  final VoidCallback onCreate;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: Card(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.star_outline_rounded,
-                  size: 48,
-                  color: colorScheme.primary,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Nenhum favorito cadastrado',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Salve suas dezenas fixas para apostar em 1 clique ou testar '
-                  'no histórico de sorteios.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: onCreate,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Criar primeiro favorito'),
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );
@@ -468,6 +428,7 @@ class _FavoriteEditorDialogState extends State<_FavoriteEditorDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppColors.of(context);
     final isEditing = widget.existing != null;
     final hasValidSelection =
         _selectedNumbers.length >= 6 && _selectedNumbers.length <= 20;
@@ -495,7 +456,7 @@ class _FavoriteEditorDialogState extends State<_FavoriteEditorDialog> {
                 ),
                 textInputAction: TextInputAction.next,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               TextField(
                 controller: _notesController,
                 decoration: const InputDecoration(
@@ -503,7 +464,7 @@ class _FavoriteEditorDialogState extends State<_FavoriteEditorDialog> {
                 ),
                 maxLines: 2,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.lg),
               VolanteGrid(
                 title: 'Escolha de 6 a 20 dezenas',
                 selectedNumbers: _selectedNumbers,
@@ -517,18 +478,29 @@ class _FavoriteEditorDialogState extends State<_FavoriteEditorDialog> {
                 },
               ),
               if (costPreview != null) ...[
-                const SizedBox(height: 12),
-                Text(
-                  'Custo estimado por concurso: '
-                  '${BrlFormatter.formatCurrency(costPreview)}',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.primary,
+                const SizedBox(height: AppSpacing.md),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.sm,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.positiveContainer,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  ),
+                  child: Text(
+                    'Custo estimado por concurso: '
+                    '${BrlFormatter.formatCurrency(costPreview)}',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: colors.onPositiveContainer,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
               ],
               if (_validationError != null) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.sm),
                 Text(
                   _validationError!,
                   style: theme.textTheme.bodySmall?.copyWith(

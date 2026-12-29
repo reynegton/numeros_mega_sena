@@ -295,6 +295,45 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Oficial'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Fechar alerta'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('divergence_alert_banner')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'dialogo Buscar concurso específico cancela e submete sem erro de controller',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(_wrap(DrawsView(viewModel: drawsViewModel)));
+      await _pumpDb(tester);
+
+      await tester.tap(find.text('Buscar concurso específico'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Buscar concurso específico'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Número do concurso'),
+        '2851',
+      );
+      await tester.tap(find.text('Buscar'));
+      await _pumpDb(tester);
+
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(tester.takeException(), isNull);
     },
   );
 }

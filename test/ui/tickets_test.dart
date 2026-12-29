@@ -341,7 +341,8 @@ void main() {
     await tester.pumpWidget(buildApp(TicketsView(viewModel: viewModel)));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(FloatingActionButton, 'Novo Bilhete'));
+    expect(find.text('Novo Bilhete'), findsOneWidget);
+    await tester.tap(find.text('Novo Bilhete'));
     await tester.pumpAndSettle();
 
     await tester.enterText(
@@ -390,9 +391,8 @@ void main() {
       await tester.pumpWidget(buildApp(TicketsView(viewModel: viewModel)));
       await tester.pumpAndSettle();
 
-      await tester.tap(
-        find.widgetWithText(FloatingActionButton, 'Novo Bilhete'),
-      );
+      expect(find.text('Novo Bilhete'), findsOneWidget);
+      await tester.tap(find.text('Novo Bilhete'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Entrada Rápida'));
@@ -638,9 +638,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(
-        find.widgetWithText(FloatingActionButton, 'Novo Bilhete'),
-      );
+      expect(find.text('Novo Bilhete'), findsOneWidget);
+      await tester.tap(find.text('Novo Bilhete'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Entrada Rápida'));
@@ -721,9 +720,8 @@ void main() {
       await tester.pumpWidget(buildApp(TicketsView(viewModel: viewModel)));
       await tester.pumpAndSettle();
 
-      await tester.tap(
-        find.widgetWithText(FloatingActionButton, 'Novo Bilhete'),
-      );
+      expect(find.text('Novo Bilhete'), findsOneWidget);
+      await tester.tap(find.text('Novo Bilhete'));
       await tester.pumpAndSettle();
 
       for (final number in const ['01', '05', '12', '23', '34', '45']) {
@@ -781,6 +779,282 @@ void main() {
         tester.widget<TextFormField>(amountFieldFinder).controller?.text,
         '6,00',
       );
+    },
+  );
+
+  testWidgets(
+    'TicketsView mantém exatamente 1 botão Novo Bilhete em desktop e mobile',
+    (tester) async {
+      // Estado vazio em desktop (>= 600px)
+      tester.view.physicalSize = const Size(1000, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(buildApp(TicketsView(viewModel: viewModel)));
+      await tester.pumpAndSettle();
+      expect(find.text('Novo Bilhete'), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      // Estado vazio em mobile (< 600px)
+      tester.view.physicalSize = const Size(320, 640);
+      await tester.pumpAndSettle();
+      expect(find.text('Novo Bilhete'), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      // Com bilhete cadastrado: desktop usa botão no PageHeader, mobile usa FAB
+      await ticketRepository.saveTicket(
+        Ticket(
+          id: 'single-responsive',
+          title: 'Bilhete Responsivo',
+          startContest: 3100,
+          contestCount: 1,
+          games: [
+            TicketGame(id: 'g-resp', numbers: [1, 2, 3, 4, 5, 6]),
+          ],
+          amountPaid: 6.0,
+          createdAt: DateTime.utc(2026, 1, 1),
+        ),
+      );
+
+      tester.view.physicalSize = const Size(1000, 800);
+      await tester.pumpAndSettle();
+      expect(find.text('Novo Bilhete'), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      tester.view.physicalSize = const Size(320, 640);
+      await tester.pumpAndSettle();
+      expect(find.text('Novo Bilhete'), findsOneWidget);
+      expect(
+        find.widgetWithText(FloatingActionButton, 'Novo Bilhete'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'TicketDetailView e TicketFormDialog renderizam em 320x640 sem overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await drawRepository.saveManualDraw(
+        DrawResult(
+          contestNumber: 3100,
+          numbers: [1, 2, 3, 4, 5, 50],
+          source: DrawSource.manual,
+          drawDate: DateTime(2026, 5, 10),
+          quadraPrize: 1000.0,
+        ),
+      );
+      final ticket = Ticket(
+        id: 'mobile-detail',
+        title: 'Bilhete Estreito',
+        startContest: 3100,
+        contestCount: 2,
+        games: [
+          TicketGame(id: 'g1', numbers: [1, 2, 3, 4, 10, 11]),
+        ],
+        isBolao: true,
+        totalShares: 4,
+        myShares: 1,
+        amountPaid: 12.0,
+        notes: 'Conferência em tela 320x640',
+        createdAt: DateTime.utc(2026, 5, 9),
+      );
+      await ticketRepository.saveTicket(ticket);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: TicketDetailView(
+            viewModel: viewModel,
+            ticketId: ticket.id,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Concurso #3100'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byTooltip('Editar'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TicketFormDialog), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      final bulkTab = find.text('Entrada Rápida');
+      await tester.ensureVisible(bulkTab);
+      await tester.pumpAndSettle();
+      await tester.tap(bulkTab);
+      await tester.pumpAndSettle();
+      expect(find.text('Importar .txt/.csv'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'TicketsView com filtro sem resultados mantém Mostrar todos e 1 único Novo Bilhete em desktop e mobile',
+    (tester) async {
+      await ticketRepository.saveTicket(
+        Ticket(
+          id: 'only-single',
+          title: 'Bilhete Avulso Único',
+          startContest: 3100,
+          contestCount: 1,
+          games: [
+            TicketGame(id: 'g-single', numbers: [1, 2, 3, 4, 5, 6]),
+          ],
+          amountPaid: 6.0,
+          createdAt: DateTime.utc(2026, 1, 1),
+        ),
+      );
+
+      // Desktop (>= 600px)
+      tester.view.physicalSize = const Size(1000, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(buildApp(TicketsView(viewModel: viewModel)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Bolão'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Nenhum bilhete para este filtro'), findsOneWidget);
+      expect(find.text('Mostrar todos'), findsOneWidget);
+      expect(find.text('Novo Bilhete'), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      // Mobile (< 600px)
+      tester.view.physicalSize = const Size(320, 640);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Nenhum bilhete para este filtro'), findsOneWidget);
+      expect(find.text('Mostrar todos'), findsOneWidget);
+      expect(find.text('Novo Bilhete'), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.ensureVisible(find.text('Mostrar todos'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mostrar todos'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bilhete Avulso Único'), findsOneWidget);
+      expect(
+        find.widgetWithText(FloatingActionButton, 'Novo Bilhete'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'TicketDetailView exibe estado Sem prêmio quando concurso não tem acertos premiados',
+    (tester) async {
+      await drawRepository.saveManualDraw(
+        DrawResult(
+          contestNumber: 3200,
+          numbers: [10, 20, 30, 40, 50, 60],
+          source: DrawSource.api,
+          drawDate: DateTime(2026, 6, 1),
+        ),
+      );
+      final ticket = Ticket(
+        id: 'lost-ticket',
+        title: 'Bilhete Sem Prêmio',
+        startContest: 3200,
+        contestCount: 1,
+        games: [
+          TicketGame(id: 'g-lost', numbers: [1, 2, 3, 4, 5, 6]),
+        ],
+        amountPaid: 6.0,
+        createdAt: DateTime.utc(2026, 6, 1),
+      );
+      await ticketRepository.saveTicket(ticket);
+
+      await tester.pumpWidget(
+        buildApp(
+          TicketDetailView(
+            viewModel: viewModel,
+            ticketId: ticket.id,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Concurso #3200'), findsOneWidget);
+      expect(find.text('Sem prêmio'), findsOneWidget);
+      expect(find.text('Sem prêmio neste concurso.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'TicketFormDialog exibe AppBanner de erros de parse e lista vazia em 320x640 sem overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => TicketFormDialog.show(
+                  context,
+                  viewModel: viewModel,
+                ),
+                child: const Text('Abrir diálogo'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Abrir diálogo'));
+      await tester.pumpAndSettle();
+
+      // Tenta salvar sem jogos para exibir _gamesError em AppBanner
+      await tester.tap(find.widgetWithText(FilledButton, 'Salvar'));
+      await tester.pumpAndSettle();
+
+      final gamesErrorFinder = find.text('Adicione ao menos um jogo ao bilhete.');
+      await tester.ensureVisible(gamesErrorFinder);
+      await tester.pumpAndSettle();
+      expect(gamesErrorFinder, findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Alterna para Entrada Rápida e digita linha válida + inválida
+      final bulkTab = find.text('Entrada Rápida');
+      await tester.ensureVisible(bulkTab);
+      await tester.pumpAndSettle();
+      await tester.tap(bulkTab);
+      await tester.pumpAndSettle();
+
+      final bulkField = find.byType(TextField).last;
+      await tester.ensureVisible(bulkField);
+      await tester.enterText(bulkField, '01 02 03 04 05 06\n10 20');
+      await tester.pumpAndSettle();
+
+      final parseErrorHeader = find.text('Erros encontrados (1)');
+      await tester.ensureVisible(parseErrorHeader);
+      await tester.pumpAndSettle();
+      expect(parseErrorHeader, findsOneWidget);
+      expect(find.textContaining('Linha 2:'), findsOneWidget);
+      expect(find.text('Adicionar jogos válidos (1)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 }

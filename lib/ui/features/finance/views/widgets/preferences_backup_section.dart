@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/services/file_picker_service.dart';
+import '../../../../core/theme/app_tokens.dart';
 import '../../../settings/view_models/settings_view_model.dart';
 
 /// Seção de backup/exportação JSON/CSV e preferências do aplicativo.
@@ -143,60 +144,14 @@ class _PreferencesBackupSectionState extends State<PreferencesBackupSection> {
       builder: (context, _) {
         _syncPriceField(viewModel.simpleBetPrice);
         final theme = Theme.of(context);
-        final colorScheme = theme.colorScheme;
+        final colors = AppColors.of(context);
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Backup e Exportação',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Exporte ou restaure seus bilhetes, favoritos, sorteios manuais e preferências.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 12,
-                      children: [
-                        FilledButton.icon(
-                          onPressed: viewModel.isBusy ? null : _handleExportJson,
-                          icon: const Icon(Icons.download),
-                          label: const Text('Exportar backup (.json)'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: viewModel.isBusy ? null : _handleImportJson,
-                          icon: const Icon(Icons.upload_file),
-                          label: const Text('Restaurar backup (.json)'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: viewModel.isBusy ? null : _handleExportCsv,
-                          icon: const Icon(Icons.table_chart_outlined),
-                          label: const Text('Exportar bilhetes (.csv)'),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
+        return Card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -206,56 +161,90 @@ class _PreferencesBackupSectionState extends State<PreferencesBackupSection> {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 12,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        SizedBox(
-                          width: 220,
-                          child: TextField(
-                            controller: _priceController,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            decoration: const InputDecoration(
-                              labelText: 'Valor da aposta simples (6)',
-                              prefixText: r'R$ ',
-                            ),
+                    const SizedBox(height: AppSpacing.md),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final field = TextField(
+                          controller: _priceController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
                           ),
-                        ),
-                        FilledButton.tonalIcon(
+                          style: const TextStyle(
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                          decoration: InputDecoration(
+                            labelText: 'Valor da aposta simples (6)',
+                            prefixText: r'R$ ',
+                            fillColor: colors.subtleSurface,
+                          ),
+                        );
+                        final saveButton = FilledButton.tonalIcon(
                           onPressed: _handleSavePrice,
-                          icon: const Icon(Icons.save_outlined),
+                          icon: const Icon(Icons.save_outlined, size: 18),
                           label: const Text('Salvar valor'),
-                        ),
-                      ],
+                        );
+
+                        if (constraints.maxWidth >= 460) {
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              SizedBox(width: 220, child: field),
+                              const SizedBox(width: AppSpacing.md),
+                              saveButton,
+                            ],
+                          );
+                        }
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            field,
+                            const SizedBox(height: AppSpacing.sm),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: saveButton,
+                            ),
+                          ],
+                        );
+                      },
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: AppSpacing.lg),
                     Text(
                       'Tema',
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: AppSpacing.sm),
                     SegmentedButton<String>(
+                      showSelectedIcon: false,
                       segments: const [
                         ButtonSegment(
                           value: 'system',
-                          label: Text('Sistema'),
-                          icon: Icon(Icons.brightness_auto_outlined),
+                          label: Text(
+                            'Sistema',
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                          ),
+                          icon: Icon(Icons.brightness_auto_outlined, size: 18),
                         ),
                         ButtonSegment(
                           value: 'light',
-                          label: Text('Claro'),
-                          icon: Icon(Icons.light_mode_outlined),
+                          label: Text(
+                            'Claro',
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                          ),
+                          icon: Icon(Icons.light_mode_outlined, size: 18),
                         ),
                         ButtonSegment(
                           value: 'dark',
-                          label: Text('Escuro'),
-                          icon: Icon(Icons.dark_mode_outlined),
+                          label: Text(
+                            'Escuro',
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                          ),
+                          icon: Icon(Icons.dark_mode_outlined, size: 18),
                         ),
                       ],
                       selected: {viewModel.themeMode},
@@ -268,8 +257,73 @@ class _PreferencesBackupSectionState extends State<PreferencesBackupSection> {
                   ],
                 ),
               ),
-            ),
-          ],
+              const Divider(height: 1),
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Backup e Exportação',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'Exporte ou restaure seus bilhetes, favoritos, sorteios manuais e preferências.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final exportJsonBtn = FilledButton.icon(
+                          onPressed: viewModel.isBusy ? null : _handleExportJson,
+                          icon: const Icon(Icons.download, size: 18),
+                          label: const Text('Exportar backup (.json)'),
+                        );
+                        final importJsonBtn = OutlinedButton.icon(
+                          onPressed: viewModel.isBusy ? null : _handleImportJson,
+                          icon: const Icon(Icons.upload_file, size: 18),
+                          label: const Text('Restaurar backup (.json)'),
+                        );
+                        final exportCsvBtn = OutlinedButton.icon(
+                          onPressed: viewModel.isBusy ? null : _handleExportCsv,
+                          icon: const Icon(Icons.table_chart_outlined, size: 18),
+                          label: const Text('Exportar bilhetes (.csv)'),
+                        );
+
+                        if (constraints.maxWidth < 460) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              exportJsonBtn,
+                              const SizedBox(height: AppSpacing.sm),
+                              importJsonBtn,
+                              const SizedBox(height: AppSpacing.sm),
+                              exportCsvBtn,
+                            ],
+                          );
+                        }
+
+                        return Wrap(
+                          spacing: AppSpacing.md,
+                          runSpacing: AppSpacing.sm,
+                          children: [
+                            exportJsonBtn,
+                            importJsonBtn,
+                            exportCsvBtn,
+                          ],
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         );
       },
     );
