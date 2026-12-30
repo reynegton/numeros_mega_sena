@@ -7,19 +7,26 @@ import 'package:mega_sena_conferencia/data/repositories/draw_repository.dart';
 import 'package:mega_sena_conferencia/data/repositories/ticket_repository.dart';
 import 'package:mega_sena_conferencia/data/services/lottery_api_service.dart';
 import 'package:mega_sena_conferencia/domain/models/draw_result.dart';
+import 'package:mega_sena_conferencia/domain/models/lottery_game_type.dart';
 import 'package:mega_sena_conferencia/domain/models/ticket.dart';
 import 'package:mega_sena_conferencia/ui/features/finance/view_models/finance_view_model.dart';
 
 class _FakeLotteryApiService extends LotteryApiService {
   @override
-  Future<DrawResult> fetchLatest() async => throw UnimplementedError();
+  Future<DrawResult> fetchLatest({
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) async => throw UnimplementedError();
 
   @override
-  Future<DrawResult> fetchByContest(int contestNumber) async =>
-      throw UnimplementedError();
+  Future<DrawResult> fetchByContest(
+    int contestNumber, {
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) async => throw UnimplementedError();
 
   @override
-  Future<List<DrawResult>> fetchFullCompactHistory() async => const [];
+  Future<List<DrawResult>> fetchFullCompactHistory({
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) async => const [];
 }
 
 class _FailingTicketRepository extends TicketRepository {

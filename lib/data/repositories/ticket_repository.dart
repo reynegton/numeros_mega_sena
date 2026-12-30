@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
+import '../../domain/models/lottery_game_type.dart';
 import '../../domain/models/ticket.dart';
 import '../database/app_database.dart';
 
@@ -96,6 +97,7 @@ class TicketRepository {
     return _db.into(_db.ticketsTable).insertOnConflictUpdate(
       TicketsTableCompanion.insert(
         id: ticket.id,
+        gameType: Value(ticket.gameType.apiSlug),
         title: Value(ticket.title),
         startContest: ticket.startContest,
         contestCount: ticket.contestCount,
@@ -152,6 +154,10 @@ class TicketRepository {
       final sortedGameRows = [...gameRows]
         ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
 
+      final gameType =
+          LotteryGameType.tryFromSlug(data.gameType) ??
+          LotteryGameType.megaSena;
+
       final games = sortedGameRows
           .map(
             (g) => TicketGame(
@@ -160,6 +166,7 @@ class TicketRepository {
                   .map((value) => (value as num).toInt())
                   .toList(),
               label: g.label,
+              gameType: gameType,
             ),
           )
           .toList();
@@ -167,6 +174,7 @@ class TicketRepository {
       tickets.add(
         Ticket(
           id: data.id,
+          gameType: gameType,
           title: data.title,
           startContest: data.startContest,
           contestCount: data.contestCount,

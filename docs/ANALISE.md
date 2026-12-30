@@ -1,4 +1,4 @@
-# Análise Consolidada — Mega-Sena Conferência
+# Análise Consolidada — Loteria Conferência
 
 ## 1. Visão Geral
 

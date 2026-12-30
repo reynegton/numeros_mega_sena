@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../domain/models/draw_result.dart';
 import '../../../../core/formatters/brl_formatter.dart';
 import '../../../../core/theme/app_tokens.dart';
+import '../../../../core/widgets/lottery_selector.dart';
 import '../../../../core/widgets/number_ball.dart';
 
 /// Card de exibição de um concurso na listagem de sorteios.
@@ -24,6 +25,22 @@ class DrawCard extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final colors = AppColors.of(context);
     final isManual = draw.isProvisionalManual;
+    final spec = draw.gameType.spec;
+    final hasSecondaryDraw =
+        spec.hasSecondaryDraw &&
+        draw.secondaryNumbers != null &&
+        draw.secondaryNumbers!.isNotEmpty;
+    final ballSize = draw.numbers.length > 10 ? 32.0 : 36.0;
+
+    final primaryPrizeTiers = draw.effectivePrizeTiers
+        .where((tier) => tier.prize != null)
+        .toList(growable: false);
+    final secondaryPrizeTiers =
+        spec.hasSecondaryDraw && draw.secondaryPrizeTiers != null
+        ? draw.secondaryPrizeTiers!
+              .where((tier) => tier.prize != null)
+              .toList(growable: false)
+        : const <PrizeTierResult>[];
 
     final badgeBackground = isManual
         ? colors.manualContainer
@@ -50,6 +67,7 @@ class DrawCard extends StatelessWidget {
                     spacing: AppSpacing.sm,
                     runSpacing: AppSpacing.xs,
                     children: [
+                      LotteryModalityBadge(gameType: draw.gameType),
                       Text(
                         'Concurso #${draw.contestNumber}',
                         style: theme.textTheme.titleMedium?.copyWith(
@@ -89,6 +107,16 @@ class DrawCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpacing.md),
+            if (hasSecondaryDraw) ...[
+              Text(
+                '1º sorteio',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.textMuted,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+            ],
             Wrap(
               spacing: AppSpacing.sm,
               runSpacing: AppSpacing.sm,
@@ -96,12 +124,36 @@ class DrawCard extends StatelessWidget {
                 for (final number in draw.numbers)
                   NumberBall(
                     number: number,
+                    size: ballSize,
                     state: isManual ? BallState.manual : BallState.drawn,
                   ),
               ],
             ),
+            if (hasSecondaryDraw) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                '2º sorteio',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.textMuted,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: [
+                  for (final number in draw.secondaryNumbers!)
+                    NumberBall(
+                      number: number,
+                      size: ballSize,
+                      state: isManual ? BallState.manual : BallState.drawn,
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: AppSpacing.md),
-            if (draw.hasPrizeBreakdown)
+            if (primaryPrizeTiers.isNotEmpty || secondaryPrizeTiers.isNotEmpty)
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(
@@ -112,25 +164,51 @@ class DrawCard extends StatelessWidget {
                   color: colors.subtleSurface,
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                 ),
-                child: Wrap(
-                  spacing: AppSpacing.lg,
-                  runSpacing: AppSpacing.xs,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (draw.senaPrize != null)
-                      _PrizeItem(
-                        label: 'Sena',
-                        value: BrlFormatter.formatCurrency(draw.senaPrize!),
+                    if (primaryPrizeTiers.isNotEmpty)
+                      Wrap(
+                        spacing: AppSpacing.lg,
+                        runSpacing: AppSpacing.xs,
+                        children: [
+                          if (secondaryPrizeTiers.isNotEmpty)
+                            Text(
+                              '1º sorteio:',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.textMuted,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          for (final tier in primaryPrizeTiers)
+                            _PrizeItem(
+                              label: tier.label,
+                              value: BrlFormatter.formatCurrency(tier.prize!),
+                            ),
+                        ],
                       ),
-                    if (draw.quinaPrize != null)
-                      _PrizeItem(
-                        label: 'Quina',
-                        value: BrlFormatter.formatCurrency(draw.quinaPrize!),
+                    if (secondaryPrizeTiers.isNotEmpty) ...[
+                      if (primaryPrizeTiers.isNotEmpty)
+                        const SizedBox(height: AppSpacing.xs),
+                      Wrap(
+                        spacing: AppSpacing.lg,
+                        runSpacing: AppSpacing.xs,
+                        children: [
+                          Text(
+                            '2º sorteio:',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.textMuted,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          for (final tier in secondaryPrizeTiers)
+                            _PrizeItem(
+                              label: tier.label,
+                              value: BrlFormatter.formatCurrency(tier.prize!),
+                            ),
+                        ],
                       ),
-                    if (draw.quadraPrize != null)
-                      _PrizeItem(
-                        label: 'Quadra',
-                        value: BrlFormatter.formatCurrency(draw.quadraPrize!),
-                      ),
+                    ],
                   ],
                 ),
               )

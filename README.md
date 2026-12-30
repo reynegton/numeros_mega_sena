@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/icon/app_icon.png" alt="Ícone Mega-Sena Conferência" width="96" />
+  <img src="assets/icon/app_icon.png" alt="Ícone Loteria Conferência" width="96" />
 </p>
 
-<h1 align="center">Mega-Sena Conferência</h1>
+<h1 align="center">Loteria Conferência</h1>
 
 <p align="center">
   Aplicativo multiplataforma em <strong>Flutter</strong> (<strong>Android</strong>, <strong>Linux</strong> e <strong>Windows</strong>) para cadastro, gerenciamento e conferência de apostas da <strong>Mega-Sena</strong> — 100% local, privado, com conferência histórica offline, cálculo combinatório exato e backup JSON/CSV.

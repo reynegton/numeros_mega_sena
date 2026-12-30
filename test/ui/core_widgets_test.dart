@@ -1,9 +1,13 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mega_sena_conferencia/domain/models/lottery_game_type.dart';
 import 'package:mega_sena_conferencia/ui/core/theme/app_theme.dart';
 import 'package:mega_sena_conferencia/ui/core/theme/app_tokens.dart';
 import 'package:mega_sena_conferencia/ui/core/widgets/app_banner.dart';
 import 'package:mega_sena_conferencia/ui/core/widgets/app_empty_state.dart';
+import 'package:mega_sena_conferencia/ui/core/widgets/lottery_selector.dart';
 import 'package:mega_sena_conferencia/ui/core/widgets/page_scaffold.dart';
 
 void main() {
@@ -475,5 +479,240 @@ void main() {
       expect(find.text('Nenhum sorteio salvo'), findsOneWidget);
       expect(find.byType(SingleChildScrollView), findsOneWidget);
     });
+  });
+
+  group('AppColors.accentFor', () {
+    double contrastRatio(Color a, Color b) {
+      final l1 = a.computeLuminance();
+      final l2 = b.computeLuminance();
+      return (math.max(l1, l2) + 0.05) / (math.min(l1, l2) + 0.05);
+    }
+
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      final colors = brightness == Brightness.dark
+          ? AppColors.dark
+          : AppColors.light;
+
+      test(
+        'retorna paletas distintas e contraste WCAG AA >= 4.5:1 para todas as 5 modalidades ($brightness)',
+        () {
+          final megaAccent = colors.accentFor(LotteryGameType.megaSena);
+          expect(megaAccent.foreground, colors.positive);
+          expect(megaAccent.container, colors.positiveContainer);
+          expect(megaAccent.onContainer, colors.onPositiveContainer);
+
+          final seenForegrounds = <Color>{};
+          for (final gameType in LotteryGameType.values) {
+            final accent = colors.accentFor(gameType);
+            expect(seenForegrounds.add(accent.foreground), isTrue);
+
+            // Contraste do acento sobre card e canvas.
+            expect(
+              contrastRatio(accent.foreground, colors.card),
+              greaterThanOrEqualTo(4.5),
+              reason: '${gameType.name} foreground vs card ($brightness)',
+            );
+            expect(
+              contrastRatio(accent.foreground, colors.canvas),
+              greaterThanOrEqualTo(4.5),
+              reason: '${gameType.name} foreground vs canvas ($brightness)',
+            );
+
+            // Contraste do texto onContainer sobre container.
+            expect(
+              contrastRatio(accent.onContainer, accent.container),
+              greaterThanOrEqualTo(4.5),
+              reason: '${gameType.name} onContainer vs container ($brightness)',
+            );
+
+            // Contraste de texto sobre botão/célula preenchida com foreground.
+            final textOnForeground =
+                ThemeData.estimateBrightnessForColor(accent.foreground) ==
+                    Brightness.dark
+                ? Colors.white
+                : const Color(0xFF111815);
+            expect(
+              contrastRatio(textOnForeground, accent.foreground),
+              greaterThanOrEqualTo(4.5),
+              reason:
+                  '${gameType.name} textOnForeground vs foreground ($brightness)',
+            );
+          }
+        },
+      );
+    }
+  });
+
+  group('LotteryModalityBadge', () {
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      final theme = brightness == Brightness.dark
+          ? AppTheme.dark
+          : AppTheme.light;
+      final colors = brightness == Brightness.dark
+          ? AppColors.dark
+          : AppColors.light;
+
+      testWidgets(
+        'renderiza todas as modalidades com cores de acento e raio AppRadius.sm ($brightness)',
+        (tester) async {
+          await pumpAtViewport(
+            tester,
+            size: const Size(320, 800),
+            theme: theme,
+            child: PageContainer(
+              child: Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: [
+                  for (final gameType in LotteryGameType.values)
+                    LotteryModalityBadge(
+                      key: Key('badge_${gameType.name}'),
+                      gameType: gameType,
+                    ),
+                ],
+              ),
+            ),
+          );
+
+          for (final gameType in LotteryGameType.values) {
+            final accent = colors.accentFor(gameType);
+            final badgeFinder = find.byKey(Key('badge_${gameType.name}'));
+            expect(
+              find.descendant(
+                of: badgeFinder,
+                matching: find.text(gameType.spec.shortName),
+              ),
+              findsOneWidget,
+            );
+
+            final outerContainer = tester.widget<Container>(
+              find.descendant(
+                of: badgeFinder,
+                matching: find.byWidgetPredicate(
+                  (w) =>
+                      w is Container &&
+                      w.decoration is BoxDecoration &&
+                      (w.decoration! as BoxDecoration).borderRadius ==
+                          BorderRadius.circular(AppRadius.sm),
+                ),
+              ),
+            );
+            expect(
+              (outerContainer.decoration! as BoxDecoration).color,
+              accent.container,
+            );
+
+            final dotContainer = tester.widget<Container>(
+              find.descendant(
+                of: badgeFinder,
+                matching: find.byWidgetPredicate(
+                  (w) =>
+                      w is Container &&
+                      w.decoration is BoxDecoration &&
+                      (w.decoration! as BoxDecoration).shape == BoxShape.circle,
+                ),
+              ),
+            );
+            expect(
+              (dotContainer.decoration! as BoxDecoration).color,
+              accent.foreground,
+            );
+          }
+        },
+      );
+    }
+  });
+
+  group('LotteryFilterBar', () {
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      final theme = brightness == Brightness.dark
+          ? AppTheme.dark
+          : AppTheme.light;
+
+      testWidgets(
+        'exibe "Todas" e todas as modalidades em 320px sem overflow e alterna seleção ($brightness)',
+        (tester) async {
+          LotteryGameType? selected;
+          final calls = <LotteryGameType?>[];
+
+          await pumpAtViewport(
+            tester,
+            size: const Size(320, 800),
+            theme: theme,
+            child: PageContainer(
+              child: StatefulBuilder(
+                builder: (context, setState) {
+                  return LotteryFilterBar(
+                    selected: selected,
+                    onSelected: (next) {
+                      calls.add(next);
+                      setState(() => selected = next);
+                    },
+                  );
+                },
+              ),
+            ),
+          );
+
+          expect(find.byType(ChoiceChip), findsNWidgets(6));
+          expect(find.text('Todas'), findsOneWidget);
+          for (final gameType in LotteryGameType.values) {
+            expect(find.text(gameType.spec.displayName), findsOneWidget);
+          }
+
+          await tester.tap(find.text('Lotofácil'));
+          await tester.pumpAndSettle();
+          expect(selected, LotteryGameType.lotofacil);
+
+          await tester.tap(find.text('Lotomania'));
+          await tester.pumpAndSettle();
+          expect(selected, LotteryGameType.lotomania);
+
+          await tester.tap(find.text('Todas'));
+          await tester.pumpAndSettle();
+          expect(selected, isNull);
+          expect(calls, [
+            LotteryGameType.lotofacil,
+            LotteryGameType.lotomania,
+            null,
+          ]);
+        },
+      );
+    }
+
+    testWidgets(
+      'suporta includeAll = false e LotteryFilterBar.requiredLottery sem opção "Todas"',
+      (tester) async {
+        var selected = LotteryGameType.megaSena;
+
+        await pumpAtViewport(
+          tester,
+          size: const Size(600, 400),
+          theme: AppTheme.light,
+          child: PageContainer(
+            child: StatefulBuilder(
+              builder: (context, setState) {
+                return LotteryFilterBar.requiredLottery(
+                  selected: selected,
+                  onSelected: (next) => setState(() => selected = next),
+                );
+              },
+            ),
+          ),
+        );
+
+        expect(find.text('Todas'), findsNothing);
+        expect(find.byType(ChoiceChip), findsNWidgets(5));
+
+        // Tocar na modalidade já selecionada mantém seleção obrigatória.
+        await tester.tap(find.text('Mega-Sena'));
+        await tester.pumpAndSettle();
+        expect(selected, LotteryGameType.megaSena);
+
+        await tester.tap(find.text('Dupla Sena'));
+        await tester.pumpAndSettle();
+        expect(selected, LotteryGameType.duplaSena);
+      },
+    );
   });
 }

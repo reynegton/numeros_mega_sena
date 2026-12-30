@@ -9,6 +9,18 @@ class $DrawsTableTable extends DrawsTable
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   $DrawsTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _gameTypeMeta = const VerificationMeta(
+    'gameType',
+  );
+  @override
+  late final GeneratedColumn<String> gameType = GeneratedColumn<String>(
+    'game_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('megasena'),
+  );
   static const VerificationMeta _contestNumberMeta = const VerificationMeta(
     'contestNumber',
   );
@@ -18,7 +30,7 @@ class $DrawsTableTable extends DrawsTable
     aliasedName,
     false,
     type: DriftSqlType.int,
-    requiredDuringInsert: false,
+    requiredDuringInsert: true,
   );
   static const VerificationMeta _numbersJsonMeta = const VerificationMeta(
     'numbersJson',
@@ -31,6 +43,17 @@ class $DrawsTableTable extends DrawsTable
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _secondaryNumbersJsonMeta =
+      const VerificationMeta('secondaryNumbersJson');
+  @override
+  late final GeneratedColumn<String> secondaryNumbersJson =
+      GeneratedColumn<String>(
+        'secondary_numbers_json',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _drawOrderJsonMeta = const VerificationMeta(
     'drawOrderJson',
   );
@@ -142,6 +165,28 @@ class $DrawsTableTable extends DrawsTable
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _prizeTiersJsonMeta = const VerificationMeta(
+    'prizeTiersJson',
+  );
+  @override
+  late final GeneratedColumn<String> prizeTiersJson = GeneratedColumn<String>(
+    'prize_tiers_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _secondaryPrizeTiersJsonMeta =
+      const VerificationMeta('secondaryPrizeTiersJson');
+  @override
+  late final GeneratedColumn<String> secondaryPrizeTiersJson =
+      GeneratedColumn<String>(
+        'secondary_prize_tiers_json',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _nextContestNumberMeta = const VerificationMeta(
     'nextContestNumber',
   );
@@ -199,8 +244,10 @@ class $DrawsTableTable extends DrawsTable
   );
   @override
   List<GeneratedColumn> get $columns => [
+    gameType,
     contestNumber,
     numbersJson,
+    secondaryNumbersJson,
     drawOrderJson,
     drawDateIso,
     source,
@@ -211,6 +258,8 @@ class $DrawsTableTable extends DrawsTable
     senaWinners,
     quinaWinners,
     quadraWinners,
+    prizeTiersJson,
+    secondaryPrizeTiersJson,
     nextContestNumber,
     nextDrawDateIso,
     estimatedNextPrize,
@@ -229,6 +278,12 @@ class $DrawsTableTable extends DrawsTable
   }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
+    if (data.containsKey('game_type')) {
+      context.handle(
+        _gameTypeMeta,
+        gameType.isAcceptableOrUnknown(data['game_type']!, _gameTypeMeta),
+      );
+    }
     if (data.containsKey('contest_number')) {
       context.handle(
         _contestNumberMeta,
@@ -237,6 +292,8 @@ class $DrawsTableTable extends DrawsTable
           _contestNumberMeta,
         ),
       );
+    } else if (isInserting) {
+      context.missing(_contestNumberMeta);
     }
     if (data.containsKey('numbers_json')) {
       context.handle(
@@ -248,6 +305,15 @@ class $DrawsTableTable extends DrawsTable
       );
     } else if (isInserting) {
       context.missing(_numbersJsonMeta);
+    }
+    if (data.containsKey('secondary_numbers_json')) {
+      context.handle(
+        _secondaryNumbersJsonMeta,
+        secondaryNumbersJson.isAcceptableOrUnknown(
+          data['secondary_numbers_json']!,
+          _secondaryNumbersJsonMeta,
+        ),
+      );
     }
     if (data.containsKey('draw_order_json')) {
       context.handle(
@@ -332,6 +398,24 @@ class $DrawsTableTable extends DrawsTable
         ),
       );
     }
+    if (data.containsKey('prize_tiers_json')) {
+      context.handle(
+        _prizeTiersJsonMeta,
+        prizeTiersJson.isAcceptableOrUnknown(
+          data['prize_tiers_json']!,
+          _prizeTiersJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('secondary_prize_tiers_json')) {
+      context.handle(
+        _secondaryPrizeTiersJsonMeta,
+        secondaryPrizeTiersJson.isAcceptableOrUnknown(
+          data['secondary_prize_tiers_json']!,
+          _secondaryPrizeTiersJsonMeta,
+        ),
+      );
+    }
     if (data.containsKey('next_contest_number')) {
       context.handle(
         _nextContestNumberMeta,
@@ -383,11 +467,15 @@ class $DrawsTableTable extends DrawsTable
   }
 
   @override
-  Set<GeneratedColumn> get $primaryKey => {contestNumber};
+  Set<GeneratedColumn> get $primaryKey => {gameType, contestNumber};
   @override
   DrawsTableData map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return DrawsTableData(
+      gameType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}game_type'],
+      )!,
       contestNumber: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}contest_number'],
@@ -396,6 +484,10 @@ class $DrawsTableTable extends DrawsTable
         DriftSqlType.string,
         data['${effectivePrefix}numbers_json'],
       )!,
+      secondaryNumbersJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}secondary_numbers_json'],
+      ),
       drawOrderJson: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}draw_order_json'],
@@ -436,6 +528,14 @@ class $DrawsTableTable extends DrawsTable
         DriftSqlType.int,
         data['${effectivePrefix}quadra_winners'],
       ),
+      prizeTiersJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}prize_tiers_json'],
+      ),
+      secondaryPrizeTiersJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}secondary_prize_tiers_json'],
+      ),
       nextContestNumber: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}next_contest_number'],
@@ -466,8 +566,10 @@ class $DrawsTableTable extends DrawsTable
 }
 
 class DrawsTableData extends DataClass implements Insertable<DrawsTableData> {
+  final String gameType;
   final int contestNumber;
   final String numbersJson;
+  final String? secondaryNumbersJson;
   final String? drawOrderJson;
   final String? drawDateIso;
   final String source;
@@ -478,14 +580,18 @@ class DrawsTableData extends DataClass implements Insertable<DrawsTableData> {
   final int? senaWinners;
   final int? quinaWinners;
   final int? quadraWinners;
+  final String? prizeTiersJson;
+  final String? secondaryPrizeTiersJson;
   final int? nextContestNumber;
   final String? nextDrawDateIso;
   final double? estimatedNextPrize;
   final double? accumulatedNextPrize;
   final String updatedAtIso;
   const DrawsTableData({
+    required this.gameType,
     required this.contestNumber,
     required this.numbersJson,
+    this.secondaryNumbersJson,
     this.drawOrderJson,
     this.drawDateIso,
     required this.source,
@@ -496,6 +602,8 @@ class DrawsTableData extends DataClass implements Insertable<DrawsTableData> {
     this.senaWinners,
     this.quinaWinners,
     this.quadraWinners,
+    this.prizeTiersJson,
+    this.secondaryPrizeTiersJson,
     this.nextContestNumber,
     this.nextDrawDateIso,
     this.estimatedNextPrize,
@@ -505,8 +613,12 @@ class DrawsTableData extends DataClass implements Insertable<DrawsTableData> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    map['game_type'] = Variable<String>(gameType);
     map['contest_number'] = Variable<int>(contestNumber);
     map['numbers_json'] = Variable<String>(numbersJson);
+    if (!nullToAbsent || secondaryNumbersJson != null) {
+      map['secondary_numbers_json'] = Variable<String>(secondaryNumbersJson);
+    }
     if (!nullToAbsent || drawOrderJson != null) {
       map['draw_order_json'] = Variable<String>(drawOrderJson);
     }
@@ -535,6 +647,14 @@ class DrawsTableData extends DataClass implements Insertable<DrawsTableData> {
     if (!nullToAbsent || quadraWinners != null) {
       map['quadra_winners'] = Variable<int>(quadraWinners);
     }
+    if (!nullToAbsent || prizeTiersJson != null) {
+      map['prize_tiers_json'] = Variable<String>(prizeTiersJson);
+    }
+    if (!nullToAbsent || secondaryPrizeTiersJson != null) {
+      map['secondary_prize_tiers_json'] = Variable<String>(
+        secondaryPrizeTiersJson,
+      );
+    }
     if (!nullToAbsent || nextContestNumber != null) {
       map['next_contest_number'] = Variable<int>(nextContestNumber);
     }
@@ -553,8 +673,12 @@ class DrawsTableData extends DataClass implements Insertable<DrawsTableData> {
 
   DrawsTableCompanion toCompanion(bool nullToAbsent) {
     return DrawsTableCompanion(
+      gameType: Value(gameType),
       contestNumber: Value(contestNumber),
       numbersJson: Value(numbersJson),
+      secondaryNumbersJson: secondaryNumbersJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(secondaryNumbersJson),
       drawOrderJson: drawOrderJson == null && nullToAbsent
           ? const Value.absent()
           : Value(drawOrderJson),
@@ -583,6 +707,12 @@ class DrawsTableData extends DataClass implements Insertable<DrawsTableData> {
       quadraWinners: quadraWinners == null && nullToAbsent
           ? const Value.absent()
           : Value(quadraWinners),
+      prizeTiersJson: prizeTiersJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(prizeTiersJson),
+      secondaryPrizeTiersJson: secondaryPrizeTiersJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(secondaryPrizeTiersJson),
       nextContestNumber: nextContestNumber == null && nullToAbsent
           ? const Value.absent()
           : Value(nextContestNumber),
@@ -605,8 +735,12 @@ class DrawsTableData extends DataClass implements Insertable<DrawsTableData> {
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return DrawsTableData(
+      gameType: serializer.fromJson<String>(json['gameType']),
       contestNumber: serializer.fromJson<int>(json['contestNumber']),
       numbersJson: serializer.fromJson<String>(json['numbersJson']),
+      secondaryNumbersJson: serializer.fromJson<String?>(
+        json['secondaryNumbersJson'],
+      ),
       drawOrderJson: serializer.fromJson<String?>(json['drawOrderJson']),
       drawDateIso: serializer.fromJson<String?>(json['drawDateIso']),
       source: serializer.fromJson<String>(json['source']),
@@ -617,6 +751,10 @@ class DrawsTableData extends DataClass implements Insertable<DrawsTableData> {
       senaWinners: serializer.fromJson<int?>(json['senaWinners']),
       quinaWinners: serializer.fromJson<int?>(json['quinaWinners']),
       quadraWinners: serializer.fromJson<int?>(json['quadraWinners']),
+      prizeTiersJson: serializer.fromJson<String?>(json['prizeTiersJson']),
+      secondaryPrizeTiersJson: serializer.fromJson<String?>(
+        json['secondaryPrizeTiersJson'],
+      ),
       nextContestNumber: serializer.fromJson<int?>(json['nextContestNumber']),
       nextDrawDateIso: serializer.fromJson<String?>(json['nextDrawDateIso']),
       estimatedNextPrize: serializer.fromJson<double?>(
@@ -632,8 +770,10 @@ class DrawsTableData extends DataClass implements Insertable<DrawsTableData> {
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
+      'gameType': serializer.toJson<String>(gameType),
       'contestNumber': serializer.toJson<int>(contestNumber),
       'numbersJson': serializer.toJson<String>(numbersJson),
+      'secondaryNumbersJson': serializer.toJson<String?>(secondaryNumbersJson),
       'drawOrderJson': serializer.toJson<String?>(drawOrderJson),
       'drawDateIso': serializer.toJson<String?>(drawDateIso),
       'source': serializer.toJson<String>(source),
@@ -644,6 +784,10 @@ class DrawsTableData extends DataClass implements Insertable<DrawsTableData> {
       'senaWinners': serializer.toJson<int?>(senaWinners),
       'quinaWinners': serializer.toJson<int?>(quinaWinners),
       'quadraWinners': serializer.toJson<int?>(quadraWinners),
+      'prizeTiersJson': serializer.toJson<String?>(prizeTiersJson),
+      'secondaryPrizeTiersJson': serializer.toJson<String?>(
+        secondaryPrizeTiersJson,
+      ),
       'nextContestNumber': serializer.toJson<int?>(nextContestNumber),
       'nextDrawDateIso': serializer.toJson<String?>(nextDrawDateIso),
       'estimatedNextPrize': serializer.toJson<double?>(estimatedNextPrize),
@@ -653,8 +797,10 @@ class DrawsTableData extends DataClass implements Insertable<DrawsTableData> {
   }
 
   DrawsTableData copyWith({
+    String? gameType,
     int? contestNumber,
     String? numbersJson,
+    Value<String?> secondaryNumbersJson = const Value.absent(),
     Value<String?> drawOrderJson = const Value.absent(),
     Value<String?> drawDateIso = const Value.absent(),
     String? source,
@@ -665,14 +811,20 @@ class DrawsTableData extends DataClass implements Insertable<DrawsTableData> {
     Value<int?> senaWinners = const Value.absent(),
     Value<int?> quinaWinners = const Value.absent(),
     Value<int?> quadraWinners = const Value.absent(),
+    Value<String?> prizeTiersJson = const Value.absent(),
+    Value<String?> secondaryPrizeTiersJson = const Value.absent(),
     Value<int?> nextContestNumber = const Value.absent(),
     Value<String?> nextDrawDateIso = const Value.absent(),
     Value<double?> estimatedNextPrize = const Value.absent(),
     Value<double?> accumulatedNextPrize = const Value.absent(),
     String? updatedAtIso,
   }) => DrawsTableData(
+    gameType: gameType ?? this.gameType,
     contestNumber: contestNumber ?? this.contestNumber,
     numbersJson: numbersJson ?? this.numbersJson,
+    secondaryNumbersJson: secondaryNumbersJson.present
+        ? secondaryNumbersJson.value
+        : this.secondaryNumbersJson,
     drawOrderJson: drawOrderJson.present
         ? drawOrderJson.value
         : this.drawOrderJson,
@@ -687,6 +839,12 @@ class DrawsTableData extends DataClass implements Insertable<DrawsTableData> {
     quadraWinners: quadraWinners.present
         ? quadraWinners.value
         : this.quadraWinners,
+    prizeTiersJson: prizeTiersJson.present
+        ? prizeTiersJson.value
+        : this.prizeTiersJson,
+    secondaryPrizeTiersJson: secondaryPrizeTiersJson.present
+        ? secondaryPrizeTiersJson.value
+        : this.secondaryPrizeTiersJson,
     nextContestNumber: nextContestNumber.present
         ? nextContestNumber.value
         : this.nextContestNumber,
@@ -703,12 +861,16 @@ class DrawsTableData extends DataClass implements Insertable<DrawsTableData> {
   );
   DrawsTableData copyWithCompanion(DrawsTableCompanion data) {
     return DrawsTableData(
+      gameType: data.gameType.present ? data.gameType.value : this.gameType,
       contestNumber: data.contestNumber.present
           ? data.contestNumber.value
           : this.contestNumber,
       numbersJson: data.numbersJson.present
           ? data.numbersJson.value
           : this.numbersJson,
+      secondaryNumbersJson: data.secondaryNumbersJson.present
+          ? data.secondaryNumbersJson.value
+          : this.secondaryNumbersJson,
       drawOrderJson: data.drawOrderJson.present
           ? data.drawOrderJson.value
           : this.drawOrderJson,
@@ -735,6 +897,12 @@ class DrawsTableData extends DataClass implements Insertable<DrawsTableData> {
       quadraWinners: data.quadraWinners.present
           ? data.quadraWinners.value
           : this.quadraWinners,
+      prizeTiersJson: data.prizeTiersJson.present
+          ? data.prizeTiersJson.value
+          : this.prizeTiersJson,
+      secondaryPrizeTiersJson: data.secondaryPrizeTiersJson.present
+          ? data.secondaryPrizeTiersJson.value
+          : this.secondaryPrizeTiersJson,
       nextContestNumber: data.nextContestNumber.present
           ? data.nextContestNumber.value
           : this.nextContestNumber,
@@ -756,8 +924,10 @@ class DrawsTableData extends DataClass implements Insertable<DrawsTableData> {
   @override
   String toString() {
     return (StringBuffer('DrawsTableData(')
+          ..write('gameType: $gameType, ')
           ..write('contestNumber: $contestNumber, ')
           ..write('numbersJson: $numbersJson, ')
+          ..write('secondaryNumbersJson: $secondaryNumbersJson, ')
           ..write('drawOrderJson: $drawOrderJson, ')
           ..write('drawDateIso: $drawDateIso, ')
           ..write('source: $source, ')
@@ -768,6 +938,8 @@ class DrawsTableData extends DataClass implements Insertable<DrawsTableData> {
           ..write('senaWinners: $senaWinners, ')
           ..write('quinaWinners: $quinaWinners, ')
           ..write('quadraWinners: $quadraWinners, ')
+          ..write('prizeTiersJson: $prizeTiersJson, ')
+          ..write('secondaryPrizeTiersJson: $secondaryPrizeTiersJson, ')
           ..write('nextContestNumber: $nextContestNumber, ')
           ..write('nextDrawDateIso: $nextDrawDateIso, ')
           ..write('estimatedNextPrize: $estimatedNextPrize, ')
@@ -778,9 +950,11 @@ class DrawsTableData extends DataClass implements Insertable<DrawsTableData> {
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
+    gameType,
     contestNumber,
     numbersJson,
+    secondaryNumbersJson,
     drawOrderJson,
     drawDateIso,
     source,
@@ -791,18 +965,22 @@ class DrawsTableData extends DataClass implements Insertable<DrawsTableData> {
     senaWinners,
     quinaWinners,
     quadraWinners,
+    prizeTiersJson,
+    secondaryPrizeTiersJson,
     nextContestNumber,
     nextDrawDateIso,
     estimatedNextPrize,
     accumulatedNextPrize,
     updatedAtIso,
-  );
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is DrawsTableData &&
+          other.gameType == this.gameType &&
           other.contestNumber == this.contestNumber &&
           other.numbersJson == this.numbersJson &&
+          other.secondaryNumbersJson == this.secondaryNumbersJson &&
           other.drawOrderJson == this.drawOrderJson &&
           other.drawDateIso == this.drawDateIso &&
           other.source == this.source &&
@@ -813,6 +991,8 @@ class DrawsTableData extends DataClass implements Insertable<DrawsTableData> {
           other.senaWinners == this.senaWinners &&
           other.quinaWinners == this.quinaWinners &&
           other.quadraWinners == this.quadraWinners &&
+          other.prizeTiersJson == this.prizeTiersJson &&
+          other.secondaryPrizeTiersJson == this.secondaryPrizeTiersJson &&
           other.nextContestNumber == this.nextContestNumber &&
           other.nextDrawDateIso == this.nextDrawDateIso &&
           other.estimatedNextPrize == this.estimatedNextPrize &&
@@ -821,8 +1001,10 @@ class DrawsTableData extends DataClass implements Insertable<DrawsTableData> {
 }
 
 class DrawsTableCompanion extends UpdateCompanion<DrawsTableData> {
+  final Value<String> gameType;
   final Value<int> contestNumber;
   final Value<String> numbersJson;
+  final Value<String?> secondaryNumbersJson;
   final Value<String?> drawOrderJson;
   final Value<String?> drawDateIso;
   final Value<String> source;
@@ -833,14 +1015,19 @@ class DrawsTableCompanion extends UpdateCompanion<DrawsTableData> {
   final Value<int?> senaWinners;
   final Value<int?> quinaWinners;
   final Value<int?> quadraWinners;
+  final Value<String?> prizeTiersJson;
+  final Value<String?> secondaryPrizeTiersJson;
   final Value<int?> nextContestNumber;
   final Value<String?> nextDrawDateIso;
   final Value<double?> estimatedNextPrize;
   final Value<double?> accumulatedNextPrize;
   final Value<String> updatedAtIso;
+  final Value<int> rowid;
   const DrawsTableCompanion({
+    this.gameType = const Value.absent(),
     this.contestNumber = const Value.absent(),
     this.numbersJson = const Value.absent(),
+    this.secondaryNumbersJson = const Value.absent(),
     this.drawOrderJson = const Value.absent(),
     this.drawDateIso = const Value.absent(),
     this.source = const Value.absent(),
@@ -851,15 +1038,20 @@ class DrawsTableCompanion extends UpdateCompanion<DrawsTableData> {
     this.senaWinners = const Value.absent(),
     this.quinaWinners = const Value.absent(),
     this.quadraWinners = const Value.absent(),
+    this.prizeTiersJson = const Value.absent(),
+    this.secondaryPrizeTiersJson = const Value.absent(),
     this.nextContestNumber = const Value.absent(),
     this.nextDrawDateIso = const Value.absent(),
     this.estimatedNextPrize = const Value.absent(),
     this.accumulatedNextPrize = const Value.absent(),
     this.updatedAtIso = const Value.absent(),
+    this.rowid = const Value.absent(),
   });
   DrawsTableCompanion.insert({
-    this.contestNumber = const Value.absent(),
+    this.gameType = const Value.absent(),
+    required int contestNumber,
     required String numbersJson,
+    this.secondaryNumbersJson = const Value.absent(),
     this.drawOrderJson = const Value.absent(),
     this.drawDateIso = const Value.absent(),
     required String source,
@@ -870,17 +1062,23 @@ class DrawsTableCompanion extends UpdateCompanion<DrawsTableData> {
     this.senaWinners = const Value.absent(),
     this.quinaWinners = const Value.absent(),
     this.quadraWinners = const Value.absent(),
+    this.prizeTiersJson = const Value.absent(),
+    this.secondaryPrizeTiersJson = const Value.absent(),
     this.nextContestNumber = const Value.absent(),
     this.nextDrawDateIso = const Value.absent(),
     this.estimatedNextPrize = const Value.absent(),
     this.accumulatedNextPrize = const Value.absent(),
     required String updatedAtIso,
-  }) : numbersJson = Value(numbersJson),
+    this.rowid = const Value.absent(),
+  }) : contestNumber = Value(contestNumber),
+       numbersJson = Value(numbersJson),
        source = Value(source),
        updatedAtIso = Value(updatedAtIso);
   static Insertable<DrawsTableData> custom({
+    Expression<String>? gameType,
     Expression<int>? contestNumber,
     Expression<String>? numbersJson,
+    Expression<String>? secondaryNumbersJson,
     Expression<String>? drawOrderJson,
     Expression<String>? drawDateIso,
     Expression<String>? source,
@@ -891,15 +1089,21 @@ class DrawsTableCompanion extends UpdateCompanion<DrawsTableData> {
     Expression<int>? senaWinners,
     Expression<int>? quinaWinners,
     Expression<int>? quadraWinners,
+    Expression<String>? prizeTiersJson,
+    Expression<String>? secondaryPrizeTiersJson,
     Expression<int>? nextContestNumber,
     Expression<String>? nextDrawDateIso,
     Expression<double>? estimatedNextPrize,
     Expression<double>? accumulatedNextPrize,
     Expression<String>? updatedAtIso,
+    Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
+      if (gameType != null) 'game_type': gameType,
       if (contestNumber != null) 'contest_number': contestNumber,
       if (numbersJson != null) 'numbers_json': numbersJson,
+      if (secondaryNumbersJson != null)
+        'secondary_numbers_json': secondaryNumbersJson,
       if (drawOrderJson != null) 'draw_order_json': drawOrderJson,
       if (drawDateIso != null) 'draw_date_iso': drawDateIso,
       if (source != null) 'source': source,
@@ -910,6 +1114,9 @@ class DrawsTableCompanion extends UpdateCompanion<DrawsTableData> {
       if (senaWinners != null) 'sena_winners': senaWinners,
       if (quinaWinners != null) 'quina_winners': quinaWinners,
       if (quadraWinners != null) 'quadra_winners': quadraWinners,
+      if (prizeTiersJson != null) 'prize_tiers_json': prizeTiersJson,
+      if (secondaryPrizeTiersJson != null)
+        'secondary_prize_tiers_json': secondaryPrizeTiersJson,
       if (nextContestNumber != null) 'next_contest_number': nextContestNumber,
       if (nextDrawDateIso != null) 'next_draw_date_iso': nextDrawDateIso,
       if (estimatedNextPrize != null)
@@ -917,12 +1124,15 @@ class DrawsTableCompanion extends UpdateCompanion<DrawsTableData> {
       if (accumulatedNextPrize != null)
         'accumulated_next_prize': accumulatedNextPrize,
       if (updatedAtIso != null) 'updated_at_iso': updatedAtIso,
+      if (rowid != null) 'rowid': rowid,
     });
   }
 
   DrawsTableCompanion copyWith({
+    Value<String>? gameType,
     Value<int>? contestNumber,
     Value<String>? numbersJson,
+    Value<String?>? secondaryNumbersJson,
     Value<String?>? drawOrderJson,
     Value<String?>? drawDateIso,
     Value<String>? source,
@@ -933,15 +1143,20 @@ class DrawsTableCompanion extends UpdateCompanion<DrawsTableData> {
     Value<int?>? senaWinners,
     Value<int?>? quinaWinners,
     Value<int?>? quadraWinners,
+    Value<String?>? prizeTiersJson,
+    Value<String?>? secondaryPrizeTiersJson,
     Value<int?>? nextContestNumber,
     Value<String?>? nextDrawDateIso,
     Value<double?>? estimatedNextPrize,
     Value<double?>? accumulatedNextPrize,
     Value<String>? updatedAtIso,
+    Value<int>? rowid,
   }) {
     return DrawsTableCompanion(
+      gameType: gameType ?? this.gameType,
       contestNumber: contestNumber ?? this.contestNumber,
       numbersJson: numbersJson ?? this.numbersJson,
+      secondaryNumbersJson: secondaryNumbersJson ?? this.secondaryNumbersJson,
       drawOrderJson: drawOrderJson ?? this.drawOrderJson,
       drawDateIso: drawDateIso ?? this.drawDateIso,
       source: source ?? this.source,
@@ -952,22 +1167,34 @@ class DrawsTableCompanion extends UpdateCompanion<DrawsTableData> {
       senaWinners: senaWinners ?? this.senaWinners,
       quinaWinners: quinaWinners ?? this.quinaWinners,
       quadraWinners: quadraWinners ?? this.quadraWinners,
+      prizeTiersJson: prizeTiersJson ?? this.prizeTiersJson,
+      secondaryPrizeTiersJson:
+          secondaryPrizeTiersJson ?? this.secondaryPrizeTiersJson,
       nextContestNumber: nextContestNumber ?? this.nextContestNumber,
       nextDrawDateIso: nextDrawDateIso ?? this.nextDrawDateIso,
       estimatedNextPrize: estimatedNextPrize ?? this.estimatedNextPrize,
       accumulatedNextPrize: accumulatedNextPrize ?? this.accumulatedNextPrize,
       updatedAtIso: updatedAtIso ?? this.updatedAtIso,
+      rowid: rowid ?? this.rowid,
     );
   }
 
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (gameType.present) {
+      map['game_type'] = Variable<String>(gameType.value);
+    }
     if (contestNumber.present) {
       map['contest_number'] = Variable<int>(contestNumber.value);
     }
     if (numbersJson.present) {
       map['numbers_json'] = Variable<String>(numbersJson.value);
+    }
+    if (secondaryNumbersJson.present) {
+      map['secondary_numbers_json'] = Variable<String>(
+        secondaryNumbersJson.value,
+      );
     }
     if (drawOrderJson.present) {
       map['draw_order_json'] = Variable<String>(drawOrderJson.value);
@@ -999,6 +1226,14 @@ class DrawsTableCompanion extends UpdateCompanion<DrawsTableData> {
     if (quadraWinners.present) {
       map['quadra_winners'] = Variable<int>(quadraWinners.value);
     }
+    if (prizeTiersJson.present) {
+      map['prize_tiers_json'] = Variable<String>(prizeTiersJson.value);
+    }
+    if (secondaryPrizeTiersJson.present) {
+      map['secondary_prize_tiers_json'] = Variable<String>(
+        secondaryPrizeTiersJson.value,
+      );
+    }
     if (nextContestNumber.present) {
       map['next_contest_number'] = Variable<int>(nextContestNumber.value);
     }
@@ -1016,14 +1251,19 @@ class DrawsTableCompanion extends UpdateCompanion<DrawsTableData> {
     if (updatedAtIso.present) {
       map['updated_at_iso'] = Variable<String>(updatedAtIso.value);
     }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
     return map;
   }
 
   @override
   String toString() {
     return (StringBuffer('DrawsTableCompanion(')
+          ..write('gameType: $gameType, ')
           ..write('contestNumber: $contestNumber, ')
           ..write('numbersJson: $numbersJson, ')
+          ..write('secondaryNumbersJson: $secondaryNumbersJson, ')
           ..write('drawOrderJson: $drawOrderJson, ')
           ..write('drawDateIso: $drawDateIso, ')
           ..write('source: $source, ')
@@ -1034,11 +1274,14 @@ class DrawsTableCompanion extends UpdateCompanion<DrawsTableData> {
           ..write('senaWinners: $senaWinners, ')
           ..write('quinaWinners: $quinaWinners, ')
           ..write('quadraWinners: $quadraWinners, ')
+          ..write('prizeTiersJson: $prizeTiersJson, ')
+          ..write('secondaryPrizeTiersJson: $secondaryPrizeTiersJson, ')
           ..write('nextContestNumber: $nextContestNumber, ')
           ..write('nextDrawDateIso: $nextDrawDateIso, ')
           ..write('estimatedNextPrize: $estimatedNextPrize, ')
           ..write('accumulatedNextPrize: $accumulatedNextPrize, ')
-          ..write('updatedAtIso: $updatedAtIso')
+          ..write('updatedAtIso: $updatedAtIso, ')
+          ..write('rowid: $rowid')
           ..write(')'))
         .toString();
   }
@@ -1058,6 +1301,18 @@ class $TicketsTableTable extends TicketsTable
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
+  );
+  static const VerificationMeta _gameTypeMeta = const VerificationMeta(
+    'gameType',
+  );
+  @override
+  late final GeneratedColumn<String> gameType = GeneratedColumn<String>(
+    'game_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('megasena'),
   );
   static const VerificationMeta _titleMeta = const VerificationMeta('title');
   @override
@@ -1160,6 +1415,7 @@ class $TicketsTableTable extends TicketsTable
   @override
   List<GeneratedColumn> get $columns => [
     id,
+    gameType,
     title,
     startContest,
     contestCount,
@@ -1186,6 +1442,12 @@ class $TicketsTableTable extends TicketsTable
       context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
     } else if (isInserting) {
       context.missing(_idMeta);
+    }
+    if (data.containsKey('game_type')) {
+      context.handle(
+        _gameTypeMeta,
+        gameType.isAcceptableOrUnknown(data['game_type']!, _gameTypeMeta),
+      );
     }
     if (data.containsKey('title')) {
       context.handle(
@@ -1280,6 +1542,10 @@ class $TicketsTableTable extends TicketsTable
         DriftSqlType.string,
         data['${effectivePrefix}id'],
       )!,
+      gameType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}game_type'],
+      )!,
       title: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}title'],
@@ -1328,6 +1594,7 @@ class $TicketsTableTable extends TicketsTable
 class TicketsTableData extends DataClass
     implements Insertable<TicketsTableData> {
   final String id;
+  final String gameType;
   final String? title;
   final int startContest;
   final int contestCount;
@@ -1339,6 +1606,7 @@ class TicketsTableData extends DataClass
   final String? notes;
   const TicketsTableData({
     required this.id,
+    required this.gameType,
     this.title,
     required this.startContest,
     required this.contestCount,
@@ -1353,6 +1621,7 @@ class TicketsTableData extends DataClass
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
+    map['game_type'] = Variable<String>(gameType);
     if (!nullToAbsent || title != null) {
       map['title'] = Variable<String>(title);
     }
@@ -1372,6 +1641,7 @@ class TicketsTableData extends DataClass
   TicketsTableCompanion toCompanion(bool nullToAbsent) {
     return TicketsTableCompanion(
       id: Value(id),
+      gameType: Value(gameType),
       title: title == null && nullToAbsent
           ? const Value.absent()
           : Value(title),
@@ -1395,6 +1665,7 @@ class TicketsTableData extends DataClass
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return TicketsTableData(
       id: serializer.fromJson<String>(json['id']),
+      gameType: serializer.fromJson<String>(json['gameType']),
       title: serializer.fromJson<String?>(json['title']),
       startContest: serializer.fromJson<int>(json['startContest']),
       contestCount: serializer.fromJson<int>(json['contestCount']),
@@ -1411,6 +1682,7 @@ class TicketsTableData extends DataClass
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
+      'gameType': serializer.toJson<String>(gameType),
       'title': serializer.toJson<String?>(title),
       'startContest': serializer.toJson<int>(startContest),
       'contestCount': serializer.toJson<int>(contestCount),
@@ -1425,6 +1697,7 @@ class TicketsTableData extends DataClass
 
   TicketsTableData copyWith({
     String? id,
+    String? gameType,
     Value<String?> title = const Value.absent(),
     int? startContest,
     int? contestCount,
@@ -1436,6 +1709,7 @@ class TicketsTableData extends DataClass
     Value<String?> notes = const Value.absent(),
   }) => TicketsTableData(
     id: id ?? this.id,
+    gameType: gameType ?? this.gameType,
     title: title.present ? title.value : this.title,
     startContest: startContest ?? this.startContest,
     contestCount: contestCount ?? this.contestCount,
@@ -1449,6 +1723,7 @@ class TicketsTableData extends DataClass
   TicketsTableData copyWithCompanion(TicketsTableCompanion data) {
     return TicketsTableData(
       id: data.id.present ? data.id.value : this.id,
+      gameType: data.gameType.present ? data.gameType.value : this.gameType,
       title: data.title.present ? data.title.value : this.title,
       startContest: data.startContest.present
           ? data.startContest.value
@@ -1475,6 +1750,7 @@ class TicketsTableData extends DataClass
   String toString() {
     return (StringBuffer('TicketsTableData(')
           ..write('id: $id, ')
+          ..write('gameType: $gameType, ')
           ..write('title: $title, ')
           ..write('startContest: $startContest, ')
           ..write('contestCount: $contestCount, ')
@@ -1491,6 +1767,7 @@ class TicketsTableData extends DataClass
   @override
   int get hashCode => Object.hash(
     id,
+    gameType,
     title,
     startContest,
     contestCount,
@@ -1506,6 +1783,7 @@ class TicketsTableData extends DataClass
       identical(this, other) ||
       (other is TicketsTableData &&
           other.id == this.id &&
+          other.gameType == this.gameType &&
           other.title == this.title &&
           other.startContest == this.startContest &&
           other.contestCount == this.contestCount &&
@@ -1519,6 +1797,7 @@ class TicketsTableData extends DataClass
 
 class TicketsTableCompanion extends UpdateCompanion<TicketsTableData> {
   final Value<String> id;
+  final Value<String> gameType;
   final Value<String?> title;
   final Value<int> startContest;
   final Value<int> contestCount;
@@ -1531,6 +1810,7 @@ class TicketsTableCompanion extends UpdateCompanion<TicketsTableData> {
   final Value<int> rowid;
   const TicketsTableCompanion({
     this.id = const Value.absent(),
+    this.gameType = const Value.absent(),
     this.title = const Value.absent(),
     this.startContest = const Value.absent(),
     this.contestCount = const Value.absent(),
@@ -1544,6 +1824,7 @@ class TicketsTableCompanion extends UpdateCompanion<TicketsTableData> {
   });
   TicketsTableCompanion.insert({
     required String id,
+    this.gameType = const Value.absent(),
     this.title = const Value.absent(),
     required int startContest,
     required int contestCount,
@@ -1564,6 +1845,7 @@ class TicketsTableCompanion extends UpdateCompanion<TicketsTableData> {
        createdAtIso = Value(createdAtIso);
   static Insertable<TicketsTableData> custom({
     Expression<String>? id,
+    Expression<String>? gameType,
     Expression<String>? title,
     Expression<int>? startContest,
     Expression<int>? contestCount,
@@ -1577,6 +1859,7 @@ class TicketsTableCompanion extends UpdateCompanion<TicketsTableData> {
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
+      if (gameType != null) 'game_type': gameType,
       if (title != null) 'title': title,
       if (startContest != null) 'start_contest': startContest,
       if (contestCount != null) 'contest_count': contestCount,
@@ -1592,6 +1875,7 @@ class TicketsTableCompanion extends UpdateCompanion<TicketsTableData> {
 
   TicketsTableCompanion copyWith({
     Value<String>? id,
+    Value<String>? gameType,
     Value<String?>? title,
     Value<int>? startContest,
     Value<int>? contestCount,
@@ -1605,6 +1889,7 @@ class TicketsTableCompanion extends UpdateCompanion<TicketsTableData> {
   }) {
     return TicketsTableCompanion(
       id: id ?? this.id,
+      gameType: gameType ?? this.gameType,
       title: title ?? this.title,
       startContest: startContest ?? this.startContest,
       contestCount: contestCount ?? this.contestCount,
@@ -1623,6 +1908,9 @@ class TicketsTableCompanion extends UpdateCompanion<TicketsTableData> {
     final map = <String, Expression>{};
     if (id.present) {
       map['id'] = Variable<String>(id.value);
+    }
+    if (gameType.present) {
+      map['game_type'] = Variable<String>(gameType.value);
     }
     if (title.present) {
       map['title'] = Variable<String>(title.value);
@@ -1661,6 +1949,7 @@ class TicketsTableCompanion extends UpdateCompanion<TicketsTableData> {
   String toString() {
     return (StringBuffer('TicketsTableCompanion(')
           ..write('id: $id, ')
+          ..write('gameType: $gameType, ')
           ..write('title: $title, ')
           ..write('startContest: $startContest, ')
           ..write('contestCount: $contestCount, ')
@@ -2061,6 +2350,18 @@ class $FavoriteGamesTableTable extends FavoriteGamesTable
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _gameTypeMeta = const VerificationMeta(
+    'gameType',
+  );
+  @override
+  late final GeneratedColumn<String> gameType = GeneratedColumn<String>(
+    'game_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('megasena'),
+  );
   static const VerificationMeta _nameMeta = const VerificationMeta('name');
   @override
   late final GeneratedColumn<String> name = GeneratedColumn<String>(
@@ -2104,6 +2405,7 @@ class $FavoriteGamesTableTable extends FavoriteGamesTable
   @override
   List<GeneratedColumn> get $columns => [
     id,
+    gameType,
     name,
     numbersJson,
     createdAtIso,
@@ -2125,6 +2427,12 @@ class $FavoriteGamesTableTable extends FavoriteGamesTable
       context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
     } else if (isInserting) {
       context.missing(_idMeta);
+    }
+    if (data.containsKey('game_type')) {
+      context.handle(
+        _gameTypeMeta,
+        gameType.isAcceptableOrUnknown(data['game_type']!, _gameTypeMeta),
+      );
     }
     if (data.containsKey('name')) {
       context.handle(
@@ -2175,6 +2483,10 @@ class $FavoriteGamesTableTable extends FavoriteGamesTable
         DriftSqlType.string,
         data['${effectivePrefix}id'],
       )!,
+      gameType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}game_type'],
+      )!,
       name: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}name'],
@@ -2203,12 +2515,14 @@ class $FavoriteGamesTableTable extends FavoriteGamesTable
 class FavoriteGamesTableData extends DataClass
     implements Insertable<FavoriteGamesTableData> {
   final String id;
+  final String gameType;
   final String name;
   final String numbersJson;
   final String createdAtIso;
   final String? notes;
   const FavoriteGamesTableData({
     required this.id,
+    required this.gameType,
     required this.name,
     required this.numbersJson,
     required this.createdAtIso,
@@ -2218,6 +2532,7 @@ class FavoriteGamesTableData extends DataClass
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
+    map['game_type'] = Variable<String>(gameType);
     map['name'] = Variable<String>(name);
     map['numbers_json'] = Variable<String>(numbersJson);
     map['created_at_iso'] = Variable<String>(createdAtIso);
@@ -2230,6 +2545,7 @@ class FavoriteGamesTableData extends DataClass
   FavoriteGamesTableCompanion toCompanion(bool nullToAbsent) {
     return FavoriteGamesTableCompanion(
       id: Value(id),
+      gameType: Value(gameType),
       name: Value(name),
       numbersJson: Value(numbersJson),
       createdAtIso: Value(createdAtIso),
@@ -2246,6 +2562,7 @@ class FavoriteGamesTableData extends DataClass
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return FavoriteGamesTableData(
       id: serializer.fromJson<String>(json['id']),
+      gameType: serializer.fromJson<String>(json['gameType']),
       name: serializer.fromJson<String>(json['name']),
       numbersJson: serializer.fromJson<String>(json['numbersJson']),
       createdAtIso: serializer.fromJson<String>(json['createdAtIso']),
@@ -2257,6 +2574,7 @@ class FavoriteGamesTableData extends DataClass
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
+      'gameType': serializer.toJson<String>(gameType),
       'name': serializer.toJson<String>(name),
       'numbersJson': serializer.toJson<String>(numbersJson),
       'createdAtIso': serializer.toJson<String>(createdAtIso),
@@ -2266,12 +2584,14 @@ class FavoriteGamesTableData extends DataClass
 
   FavoriteGamesTableData copyWith({
     String? id,
+    String? gameType,
     String? name,
     String? numbersJson,
     String? createdAtIso,
     Value<String?> notes = const Value.absent(),
   }) => FavoriteGamesTableData(
     id: id ?? this.id,
+    gameType: gameType ?? this.gameType,
     name: name ?? this.name,
     numbersJson: numbersJson ?? this.numbersJson,
     createdAtIso: createdAtIso ?? this.createdAtIso,
@@ -2280,6 +2600,7 @@ class FavoriteGamesTableData extends DataClass
   FavoriteGamesTableData copyWithCompanion(FavoriteGamesTableCompanion data) {
     return FavoriteGamesTableData(
       id: data.id.present ? data.id.value : this.id,
+      gameType: data.gameType.present ? data.gameType.value : this.gameType,
       name: data.name.present ? data.name.value : this.name,
       numbersJson: data.numbersJson.present
           ? data.numbersJson.value
@@ -2295,6 +2616,7 @@ class FavoriteGamesTableData extends DataClass
   String toString() {
     return (StringBuffer('FavoriteGamesTableData(')
           ..write('id: $id, ')
+          ..write('gameType: $gameType, ')
           ..write('name: $name, ')
           ..write('numbersJson: $numbersJson, ')
           ..write('createdAtIso: $createdAtIso, ')
@@ -2304,12 +2626,14 @@ class FavoriteGamesTableData extends DataClass
   }
 
   @override
-  int get hashCode => Object.hash(id, name, numbersJson, createdAtIso, notes);
+  int get hashCode =>
+      Object.hash(id, gameType, name, numbersJson, createdAtIso, notes);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is FavoriteGamesTableData &&
           other.id == this.id &&
+          other.gameType == this.gameType &&
           other.name == this.name &&
           other.numbersJson == this.numbersJson &&
           other.createdAtIso == this.createdAtIso &&
@@ -2319,6 +2643,7 @@ class FavoriteGamesTableData extends DataClass
 class FavoriteGamesTableCompanion
     extends UpdateCompanion<FavoriteGamesTableData> {
   final Value<String> id;
+  final Value<String> gameType;
   final Value<String> name;
   final Value<String> numbersJson;
   final Value<String> createdAtIso;
@@ -2326,6 +2651,7 @@ class FavoriteGamesTableCompanion
   final Value<int> rowid;
   const FavoriteGamesTableCompanion({
     this.id = const Value.absent(),
+    this.gameType = const Value.absent(),
     this.name = const Value.absent(),
     this.numbersJson = const Value.absent(),
     this.createdAtIso = const Value.absent(),
@@ -2334,6 +2660,7 @@ class FavoriteGamesTableCompanion
   });
   FavoriteGamesTableCompanion.insert({
     required String id,
+    this.gameType = const Value.absent(),
     required String name,
     required String numbersJson,
     required String createdAtIso,
@@ -2345,6 +2672,7 @@ class FavoriteGamesTableCompanion
        createdAtIso = Value(createdAtIso);
   static Insertable<FavoriteGamesTableData> custom({
     Expression<String>? id,
+    Expression<String>? gameType,
     Expression<String>? name,
     Expression<String>? numbersJson,
     Expression<String>? createdAtIso,
@@ -2353,6 +2681,7 @@ class FavoriteGamesTableCompanion
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
+      if (gameType != null) 'game_type': gameType,
       if (name != null) 'name': name,
       if (numbersJson != null) 'numbers_json': numbersJson,
       if (createdAtIso != null) 'created_at_iso': createdAtIso,
@@ -2363,6 +2692,7 @@ class FavoriteGamesTableCompanion
 
   FavoriteGamesTableCompanion copyWith({
     Value<String>? id,
+    Value<String>? gameType,
     Value<String>? name,
     Value<String>? numbersJson,
     Value<String>? createdAtIso,
@@ -2371,6 +2701,7 @@ class FavoriteGamesTableCompanion
   }) {
     return FavoriteGamesTableCompanion(
       id: id ?? this.id,
+      gameType: gameType ?? this.gameType,
       name: name ?? this.name,
       numbersJson: numbersJson ?? this.numbersJson,
       createdAtIso: createdAtIso ?? this.createdAtIso,
@@ -2384,6 +2715,9 @@ class FavoriteGamesTableCompanion
     final map = <String, Expression>{};
     if (id.present) {
       map['id'] = Variable<String>(id.value);
+    }
+    if (gameType.present) {
+      map['game_type'] = Variable<String>(gameType.value);
     }
     if (name.present) {
       map['name'] = Variable<String>(name.value);
@@ -2407,6 +2741,7 @@ class FavoriteGamesTableCompanion
   String toString() {
     return (StringBuffer('FavoriteGamesTableCompanion(')
           ..write('id: $id, ')
+          ..write('gameType: $gameType, ')
           ..write('name: $name, ')
           ..write('numbersJson: $numbersJson, ')
           ..write('createdAtIso: $createdAtIso, ')
@@ -2663,8 +2998,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
 }
 
 typedef $$DrawsTableTableCreateCompanionBuilder = DrawsTableCompanion Function({
-  Value<int> contestNumber,
+  Value<String> gameType,
+  required int contestNumber,
   required String numbersJson,
+  Value<String?> secondaryNumbersJson,
   Value<String?> drawOrderJson,
   Value<String?> drawDateIso,
   required String source,
@@ -2675,15 +3012,20 @@ typedef $$DrawsTableTableCreateCompanionBuilder = DrawsTableCompanion Function({
   Value<int?> senaWinners,
   Value<int?> quinaWinners,
   Value<int?> quadraWinners,
+  Value<String?> prizeTiersJson,
+  Value<String?> secondaryPrizeTiersJson,
   Value<int?> nextContestNumber,
   Value<String?> nextDrawDateIso,
   Value<double?> estimatedNextPrize,
   Value<double?> accumulatedNextPrize,
   required String updatedAtIso,
+  Value<int> rowid,
 });
 typedef $$DrawsTableTableUpdateCompanionBuilder = DrawsTableCompanion Function({
+  Value<String> gameType,
   Value<int> contestNumber,
   Value<String> numbersJson,
+  Value<String?> secondaryNumbersJson,
   Value<String?> drawOrderJson,
   Value<String?> drawDateIso,
   Value<String> source,
@@ -2694,11 +3036,14 @@ typedef $$DrawsTableTableUpdateCompanionBuilder = DrawsTableCompanion Function({
   Value<int?> senaWinners,
   Value<int?> quinaWinners,
   Value<int?> quadraWinners,
+  Value<String?> prizeTiersJson,
+  Value<String?> secondaryPrizeTiersJson,
   Value<int?> nextContestNumber,
   Value<String?> nextDrawDateIso,
   Value<double?> estimatedNextPrize,
   Value<double?> accumulatedNextPrize,
   Value<String> updatedAtIso,
+  Value<int> rowid,
 });
 
 class $$DrawsTableTableFilterComposer
@@ -2710,6 +3055,11 @@ class $$DrawsTableTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnFilters<String> get gameType => $composableBuilder(
+    column: $table.gameType,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<int> get contestNumber => $composableBuilder(
     column: $table.contestNumber,
     builder: (column) => ColumnFilters(column),
@@ -2717,6 +3067,11 @@ class $$DrawsTableTableFilterComposer
 
   ColumnFilters<String> get numbersJson => $composableBuilder(
     column: $table.numbersJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get secondaryNumbersJson => $composableBuilder(
+    column: $table.secondaryNumbersJson,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2770,6 +3125,16 @@ class $$DrawsTableTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get prizeTiersJson => $composableBuilder(
+    column: $table.prizeTiersJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get secondaryPrizeTiersJson => $composableBuilder(
+    column: $table.secondaryPrizeTiersJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<int> get nextContestNumber => $composableBuilder(
     column: $table.nextContestNumber,
     builder: (column) => ColumnFilters(column),
@@ -2805,6 +3170,11 @@ class $$DrawsTableTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnOrderings<String> get gameType => $composableBuilder(
+    column: $table.gameType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get contestNumber => $composableBuilder(
     column: $table.contestNumber,
     builder: (column) => ColumnOrderings(column),
@@ -2812,6 +3182,11 @@ class $$DrawsTableTableOrderingComposer
 
   ColumnOrderings<String> get numbersJson => $composableBuilder(
     column: $table.numbersJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get secondaryNumbersJson => $composableBuilder(
+    column: $table.secondaryNumbersJson,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -2865,6 +3240,16 @@ class $$DrawsTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get prizeTiersJson => $composableBuilder(
+    column: $table.prizeTiersJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get secondaryPrizeTiersJson => $composableBuilder(
+    column: $table.secondaryPrizeTiersJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get nextContestNumber => $composableBuilder(
     column: $table.nextContestNumber,
     builder: (column) => ColumnOrderings(column),
@@ -2900,6 +3285,9 @@ class $$DrawsTableTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  GeneratedColumn<String> get gameType =>
+      $composableBuilder(column: $table.gameType, builder: (column) => column);
+
   GeneratedColumn<int> get contestNumber => $composableBuilder(
     column: $table.contestNumber,
     builder: (column) => column,
@@ -2907,6 +3295,11 @@ class $$DrawsTableTableAnnotationComposer
 
   GeneratedColumn<String> get numbersJson => $composableBuilder(
     column: $table.numbersJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get secondaryNumbersJson => $composableBuilder(
+    column: $table.secondaryNumbersJson,
     builder: (column) => column,
   );
 
@@ -2953,6 +3346,16 @@ class $$DrawsTableTableAnnotationComposer
 
   GeneratedColumn<int> get quadraWinners => $composableBuilder(
     column: $table.quadraWinners,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get prizeTiersJson => $composableBuilder(
+    column: $table.prizeTiersJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get secondaryPrizeTiersJson => $composableBuilder(
+    column: $table.secondaryPrizeTiersJson,
     builder: (column) => column,
   );
 
@@ -3013,8 +3416,10 @@ class $$DrawsTableTableTableManager
               $$DrawsTableTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
               ({
+                Value<String> gameType = const Value.absent(),
                 Value<int> contestNumber = const Value.absent(),
                 Value<String> numbersJson = const Value.absent(),
+                Value<String?> secondaryNumbersJson = const Value.absent(),
                 Value<String?> drawOrderJson = const Value.absent(),
                 Value<String?> drawDateIso = const Value.absent(),
                 Value<String> source = const Value.absent(),
@@ -3025,14 +3430,19 @@ class $$DrawsTableTableTableManager
                 Value<int?> senaWinners = const Value.absent(),
                 Value<int?> quinaWinners = const Value.absent(),
                 Value<int?> quadraWinners = const Value.absent(),
+                Value<String?> prizeTiersJson = const Value.absent(),
+                Value<String?> secondaryPrizeTiersJson = const Value.absent(),
                 Value<int?> nextContestNumber = const Value.absent(),
                 Value<String?> nextDrawDateIso = const Value.absent(),
                 Value<double?> estimatedNextPrize = const Value.absent(),
                 Value<double?> accumulatedNextPrize = const Value.absent(),
                 Value<String> updatedAtIso = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
               }) => DrawsTableCompanion(
+                gameType: gameType,
                 contestNumber: contestNumber,
                 numbersJson: numbersJson,
+                secondaryNumbersJson: secondaryNumbersJson,
                 drawOrderJson: drawOrderJson,
                 drawDateIso: drawDateIso,
                 source: source,
@@ -3043,16 +3453,21 @@ class $$DrawsTableTableTableManager
                 senaWinners: senaWinners,
                 quinaWinners: quinaWinners,
                 quadraWinners: quadraWinners,
+                prizeTiersJson: prizeTiersJson,
+                secondaryPrizeTiersJson: secondaryPrizeTiersJson,
                 nextContestNumber: nextContestNumber,
                 nextDrawDateIso: nextDrawDateIso,
                 estimatedNextPrize: estimatedNextPrize,
                 accumulatedNextPrize: accumulatedNextPrize,
                 updatedAtIso: updatedAtIso,
+                rowid: rowid,
               ),
           createCompanionCallback:
               ({
-                Value<int> contestNumber = const Value.absent(),
+                Value<String> gameType = const Value.absent(),
+                required int contestNumber,
                 required String numbersJson,
+                Value<String?> secondaryNumbersJson = const Value.absent(),
                 Value<String?> drawOrderJson = const Value.absent(),
                 Value<String?> drawDateIso = const Value.absent(),
                 required String source,
@@ -3063,14 +3478,19 @@ class $$DrawsTableTableTableManager
                 Value<int?> senaWinners = const Value.absent(),
                 Value<int?> quinaWinners = const Value.absent(),
                 Value<int?> quadraWinners = const Value.absent(),
+                Value<String?> prizeTiersJson = const Value.absent(),
+                Value<String?> secondaryPrizeTiersJson = const Value.absent(),
                 Value<int?> nextContestNumber = const Value.absent(),
                 Value<String?> nextDrawDateIso = const Value.absent(),
                 Value<double?> estimatedNextPrize = const Value.absent(),
                 Value<double?> accumulatedNextPrize = const Value.absent(),
                 required String updatedAtIso,
+                Value<int> rowid = const Value.absent(),
               }) => DrawsTableCompanion.insert(
+                gameType: gameType,
                 contestNumber: contestNumber,
                 numbersJson: numbersJson,
+                secondaryNumbersJson: secondaryNumbersJson,
                 drawOrderJson: drawOrderJson,
                 drawDateIso: drawDateIso,
                 source: source,
@@ -3081,11 +3501,14 @@ class $$DrawsTableTableTableManager
                 senaWinners: senaWinners,
                 quinaWinners: quinaWinners,
                 quadraWinners: quadraWinners,
+                prizeTiersJson: prizeTiersJson,
+                secondaryPrizeTiersJson: secondaryPrizeTiersJson,
                 nextContestNumber: nextContestNumber,
                 nextDrawDateIso: nextDrawDateIso,
                 estimatedNextPrize: estimatedNextPrize,
                 accumulatedNextPrize: accumulatedNextPrize,
                 updatedAtIso: updatedAtIso,
+                rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -3124,6 +3547,7 @@ typedef $$DrawsTableTableProcessedTableManager =
 typedef $$TicketsTableTableCreateCompanionBuilder =
     TicketsTableCompanion Function({
       required String id,
+      Value<String> gameType,
       Value<String?> title,
       required int startContest,
       required int contestCount,
@@ -3138,6 +3562,7 @@ typedef $$TicketsTableTableCreateCompanionBuilder =
 typedef $$TicketsTableTableUpdateCompanionBuilder =
     TicketsTableCompanion Function({
       Value<String> id,
+      Value<String> gameType,
       Value<String?> title,
       Value<int> startContest,
       Value<int> contestCount,
@@ -3187,6 +3612,11 @@ class $$TicketsTableTableFilterComposer
   });
   ColumnFilters<String> get id => $composableBuilder(
     column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get gameType => $composableBuilder(
+    column: $table.gameType,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3275,6 +3705,11 @@ class $$TicketsTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get gameType => $composableBuilder(
+    column: $table.gameType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get title => $composableBuilder(
     column: $table.title,
     builder: (column) => ColumnOrderings(column),
@@ -3332,6 +3767,9 @@ class $$TicketsTableTableAnnotationComposer
   });
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get gameType =>
+      $composableBuilder(column: $table.gameType, builder: (column) => column);
 
   GeneratedColumn<String> get title =>
       $composableBuilder(column: $table.title, builder: (column) => column);
@@ -3425,6 +3863,7 @@ class $$TicketsTableTableTableManager
           updateCompanionCallback:
               ({
                 Value<String> id = const Value.absent(),
+                Value<String> gameType = const Value.absent(),
                 Value<String?> title = const Value.absent(),
                 Value<int> startContest = const Value.absent(),
                 Value<int> contestCount = const Value.absent(),
@@ -3437,6 +3876,7 @@ class $$TicketsTableTableTableManager
                 Value<int> rowid = const Value.absent(),
               }) => TicketsTableCompanion(
                 id: id,
+                gameType: gameType,
                 title: title,
                 startContest: startContest,
                 contestCount: contestCount,
@@ -3451,6 +3891,7 @@ class $$TicketsTableTableTableManager
           createCompanionCallback:
               ({
                 required String id,
+                Value<String> gameType = const Value.absent(),
                 Value<String?> title = const Value.absent(),
                 required int startContest,
                 required int contestCount,
@@ -3463,6 +3904,7 @@ class $$TicketsTableTableTableManager
                 Value<int> rowid = const Value.absent(),
               }) => TicketsTableCompanion.insert(
                 id: id,
+                gameType: gameType,
                 title: title,
                 startContest: startContest,
                 contestCount: contestCount,
@@ -3866,6 +4308,7 @@ typedef $$TicketGamesTableTableProcessedTableManager =
 typedef $$FavoriteGamesTableTableCreateCompanionBuilder =
     FavoriteGamesTableCompanion Function({
       required String id,
+      Value<String> gameType,
       required String name,
       required String numbersJson,
       required String createdAtIso,
@@ -3875,6 +4318,7 @@ typedef $$FavoriteGamesTableTableCreateCompanionBuilder =
 typedef $$FavoriteGamesTableTableUpdateCompanionBuilder =
     FavoriteGamesTableCompanion Function({
       Value<String> id,
+      Value<String> gameType,
       Value<String> name,
       Value<String> numbersJson,
       Value<String> createdAtIso,
@@ -3893,6 +4337,11 @@ class $$FavoriteGamesTableTableFilterComposer
   });
   ColumnFilters<String> get id => $composableBuilder(
     column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get gameType => $composableBuilder(
+    column: $table.gameType,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3931,6 +4380,11 @@ class $$FavoriteGamesTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get gameType => $composableBuilder(
+    column: $table.gameType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get name => $composableBuilder(
     column: $table.name,
     builder: (column) => ColumnOrderings(column),
@@ -3963,6 +4417,9 @@ class $$FavoriteGamesTableTableAnnotationComposer
   });
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get gameType =>
+      $composableBuilder(column: $table.gameType, builder: (column) => column);
 
   GeneratedColumn<String> get name =>
       $composableBuilder(column: $table.name, builder: (column) => column);
@@ -4022,6 +4479,7 @@ class $$FavoriteGamesTableTableTableManager
           updateCompanionCallback:
               ({
                 Value<String> id = const Value.absent(),
+                Value<String> gameType = const Value.absent(),
                 Value<String> name = const Value.absent(),
                 Value<String> numbersJson = const Value.absent(),
                 Value<String> createdAtIso = const Value.absent(),
@@ -4029,6 +4487,7 @@ class $$FavoriteGamesTableTableTableManager
                 Value<int> rowid = const Value.absent(),
               }) => FavoriteGamesTableCompanion(
                 id: id,
+                gameType: gameType,
                 name: name,
                 numbersJson: numbersJson,
                 createdAtIso: createdAtIso,
@@ -4038,6 +4497,7 @@ class $$FavoriteGamesTableTableTableManager
           createCompanionCallback:
               ({
                 required String id,
+                Value<String> gameType = const Value.absent(),
                 required String name,
                 required String numbersJson,
                 required String createdAtIso,
@@ -4045,6 +4505,7 @@ class $$FavoriteGamesTableTableTableManager
                 Value<int> rowid = const Value.absent(),
               }) => FavoriteGamesTableCompanion.insert(
                 id: id,
+                gameType: gameType,
                 name: name,
                 numbersJson: numbersJson,
                 createdAtIso: createdAtIso,

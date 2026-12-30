@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../../domain/models/draw_result.dart';
+import '../../domain/models/lottery_game_type.dart';
 
 /// Headers padrão enviados nas requisições às APIs públicas de loterias.
 const Map<String, String> defaultLotteryHeaders = {
@@ -10,16 +11,21 @@ const Map<String, String> defaultLotteryHeaders = {
   'Accept': 'application/json',
 };
 
-/// Contrato comum para provedores de resultados da Mega-Sena.
+/// Contrato comum para provedores de resultados de loterias.
 abstract class LotteryApiProvider {
   /// Nome legível do provedor (usado em logs e erros de fallback).
   String get name;
 
-  /// Busca o último concurso disponível no provedor.
-  Future<DrawResult> fetchLatest();
+  /// Busca o último concurso disponível no provedor para [gameType].
+  Future<DrawResult> fetchLatest({
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  });
 
-  /// Busca um concurso específico pelo número.
-  Future<DrawResult> fetchByContest(int contestNumber);
+  /// Busca um concurso específico pelo número para [gameType].
+  Future<DrawResult> fetchByContest(
+    int contestNumber, {
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  });
 }
 
 /// Exceção lançada quando um provedor retorna status HTTP diferente de 200.
@@ -193,19 +199,162 @@ List<int> parseNumberList(Object? value, String fieldName) {
   return result;
 }
 
-/// Converte uma lista opcional de 6 dezenas (ex.: ordem de sorteio).
+/// Converte uma lista JSON opcional de dezenas para `List<int>?`.
 ///
-/// Retorna `null` se o valor for ausente, vazio ou não contiver 6 dezenas válidas.
-List<int>? parseOptionalDrawOrder(Object? value) {
-  if (value is! List || value.length != 6) return null;
+/// Retorna `null` se [value] for `null` ou lista vazia.
+List<int>? parseOptionalNumberList(Object? value, String fieldName) {
+  if (value == null) return null;
+  if (value is! List) {
+    throw FormatException('Lista de dezenas inválida em $fieldName.');
+  }
+  if (value.isEmpty) return null;
+  return parseNumberList(value, fieldName);
+}
+
+/// Converte uma lista opcional de dezenas na ordem de sorteio para [gameType].
+///
+/// Retorna `null` se o valor for ausente, vazio ou não contiver exatamente
+/// `spec.drawnCount` dezenas válidas e únicas no intervalo `spec.minBall..spec.maxBall`.
+List<int>? parseOptionalDrawOrder(
+  Object? value, {
+  LotteryGameType gameType = LotteryGameType.megaSena,
+}) {
+  final spec = gameType.spec;
+  if (value is! List || value.length != spec.drawnCount) return null;
   final result = <int>[];
   final seen = <int>{};
   for (final item in value) {
     final parsed = parseIntValue(item);
-    if (parsed == null || parsed < 1 || parsed > 60 || !seen.add(parsed)) {
+    if (parsed == null || !spec.isValidBall(parsed) || !seen.add(parsed)) {
       return null;
     }
     result.add(parsed);
   }
   return result;
+}
+
+/// Resultado intermediário do parse dinâmico de faixas de premiação.
+class ParsedPrizeTiers {
+  const ParsedPrizeTiers({
+    this.prizeTiers,
+    this.secondaryPrizeTiers,
+    this.senaPrize,
+    this.quinaPrize,
+    this.quadraPrize,
+    this.senaWinners,
+    this.quinaWinners,
+    this.quadraWinners,
+  });
+
+  final List<PrizeTierResult>? prizeTiers;
+  final List<PrizeTierResult>? secondaryPrizeTiers;
+  final double? senaPrize;
+  final double? quinaPrize;
+  final double? quadraPrize;
+  final int? senaWinners;
+  final int? quinaWinners;
+  final int? quadraWinners;
+}
+
+/// Mapeia dinamicamente a lista de rateio JSON para [PrizeTierResult] conforme [gameType].
+///
+/// Em modalidades com segundo sorteio (`spec.hasSecondaryDraw == true`, como Dupla Sena),
+/// faixas além de `spec.prizeTiers.length` (ex.: `5..8`) são reindexadas (`1..4`) em
+/// `secondaryPrizeTiers`. Para [LotteryGameType.megaSena], mantém os campos legados
+/// `sena/quina/quadra` preenchidos.
+ParsedPrizeTiers parsePrizeTiers(
+  Object? rawList, {
+  required LotteryGameType gameType,
+  required String winnersKey,
+  String prizeKey = 'valorPremio',
+  String tierKey = 'faixa',
+}) {
+  if (rawList is! List || rawList.isEmpty) {
+    return const ParsedPrizeTiers();
+  }
+
+  final spec = gameType.spec;
+  final specByTier = {
+    for (final tierSpec in spec.prizeTiers) tierSpec.tier: tierSpec,
+  };
+  final tierCount = spec.prizeTiers.length;
+
+  final primary = <PrizeTierResult>[];
+  final secondary = <PrizeTierResult>[];
+
+  double? senaPrize;
+  double? quinaPrize;
+  double? quadraPrize;
+  int? senaWinners;
+  int? quinaWinners;
+  int? quadraWinners;
+
+  for (final item in rawList) {
+    if (item is! Map) continue;
+    final faixa = parseIntValue(item[tierKey]);
+    if (faixa == null) continue;
+
+    final prize = parseDoubleValue(item[prizeKey]);
+    final winners = parseIntValue(item[winnersKey]);
+
+    if (spec.hasSecondaryDraw && faixa > tierCount && faixa <= tierCount * 2) {
+      final reindexedTier = faixa - tierCount;
+      final tierSpec = specByTier[reindexedTier];
+      if (tierSpec != null) {
+        secondary.add(
+          PrizeTierResult(
+            tier: tierSpec.tier,
+            hitCount: tierSpec.hitCount,
+            label: tierSpec.label,
+            winners: winners,
+            prize: prize,
+          ),
+        );
+      }
+      continue;
+    }
+
+    final tierSpec = specByTier[faixa];
+    if (tierSpec != null) {
+      primary.add(
+        PrizeTierResult(
+          tier: tierSpec.tier,
+          hitCount: tierSpec.hitCount,
+          label: tierSpec.label,
+          winners: winners,
+          prize: prize,
+        ),
+      );
+    }
+
+    if (gameType == LotteryGameType.megaSena) {
+      switch (faixa) {
+        case 1:
+          senaPrize = prize;
+          senaWinners = winners;
+        case 2:
+          quinaPrize = prize;
+          quinaWinners = winners;
+        case 3:
+          quadraPrize = prize;
+          quadraWinners = winners;
+      }
+    }
+  }
+
+  primary.sort((a, b) => a.tier.compareTo(b.tier));
+  secondary.sort((a, b) => a.tier.compareTo(b.tier));
+
+  return ParsedPrizeTiers(
+    prizeTiers: primary.isEmpty ? null : List.unmodifiable(primary),
+    secondaryPrizeTiers: secondary.isEmpty
+        ? null
+        : List.unmodifiable(secondary),
+    senaPrize: senaPrize,
+    quinaPrize: quinaPrize,
+    quadraPrize: quadraPrize,
+    senaWinners: senaWinners,
+    quinaWinners: quinaWinners,
+    quadraWinners: quadraWinners,
+  );
 }

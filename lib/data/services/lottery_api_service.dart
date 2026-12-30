@@ -1,6 +1,7 @@
 import 'package:http/http.dart' as http;
 
 import '../../domain/models/draw_result.dart';
+import '../../domain/models/lottery_game_type.dart';
 import 'caixa_api_provider.dart';
 import 'guidi_api_provider.dart';
 import 'loterias_caixa_api_provider.dart';
@@ -30,7 +31,7 @@ class LotteryApiException implements Exception {
   }
 }
 
-/// Serviço agregador de APIs públicas da Mega-Sena com fallback automático.
+/// Serviço agregador de APIs públicas de loterias com fallback automático.
 class LotteryApiService {
   LotteryApiService({
     http.Client? client,
@@ -115,12 +116,18 @@ class LotteryApiService {
   }
 
   /// Busca o último concurso tentando em ordem:
-  /// Caixa -> LoteriasCaixa -> Guidi -> ResultadoMega.
-  Future<DrawResult> fetchLatest() async {
+  /// Caixa -> LoteriasCaixa -> Guidi -> ResultadoMega (apenas Mega-Sena).
+  Future<DrawResult> fetchLatest({
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) async {
     final errors = <String, Object>{};
     for (final provider in _latestProviders) {
+      if (provider is ResultadoMegaProvider &&
+          gameType != LotteryGameType.megaSena) {
+        continue;
+      }
       try {
-        return await provider.fetchLatest();
+        return await provider.fetchLatest(gameType: gameType);
       } catch (error) {
         errors[provider.name] = error;
       }
@@ -128,18 +135,28 @@ class LotteryApiService {
 
     throw LotteryApiException(
       message:
-          'Não foi possível obter o último resultado da Mega-Sena em nenhum provedor disponível.',
+          'Não foi possível obter o último resultado da ${gameType.spec.displayName} em nenhum provedor disponível.',
       errorsByProvider: errors,
     );
   }
 
   /// Busca um concurso específico tentando em ordem:
   /// Caixa -> LoteriasCaixa -> Guidi.
-  Future<DrawResult> fetchByContest(int contestNumber) async {
+  Future<DrawResult> fetchByContest(
+    int contestNumber, {
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) async {
     final errors = <String, Object>{};
     for (final provider in _contestProviders) {
+      if (provider is ResultadoMegaProvider &&
+          gameType != LotteryGameType.megaSena) {
+        continue;
+      }
       try {
-        return await provider.fetchByContest(contestNumber);
+        return await provider.fetchByContest(
+          contestNumber,
+          gameType: gameType,
+        );
       } catch (error) {
         errors[provider.name] = error;
       }
@@ -153,7 +170,16 @@ class LotteryApiService {
   }
 
   /// Baixa o histórico compacto completo via ResultadoMega (`concursos.json`).
-  Future<List<DrawResult>> fetchFullCompactHistory() {
+  ///
+  /// Disponível apenas para modalidades cujo `spec.supportsCompactHistory` é `true`
+  /// (atualmente apenas [LotteryGameType.megaSena]). Para as demais modalidades,
+  /// retorna uma lista vazia sem realizar requisições de rede.
+  Future<List<DrawResult>> fetchFullCompactHistory({
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) {
+    if (!gameType.spec.supportsCompactHistory) {
+      return Future.value(const []);
+    }
     return _compactHistoryProvider.fetchAllCompactHistory();
   }
 

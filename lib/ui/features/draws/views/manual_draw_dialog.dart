@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/draw_result.dart';
+import '../../../../domain/models/lottery_game_type.dart';
 import '../../../core/formatters/brl_formatter.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/lottery_selector.dart';
 import '../../../core/widgets/volante_grid.dart';
 
 /// Diálogo para cadastrar ou editar um resultado manual provisório.
@@ -11,10 +13,12 @@ class ManualDrawDialog extends StatefulWidget {
     super.key,
     this.suggestedContestNumber,
     this.initialDraw,
+    this.gameType = LotteryGameType.megaSena,
   });
 
   final int? suggestedContestNumber;
   final DrawResult? initialDraw;
+  final LotteryGameType gameType;
 
   @override
   State<ManualDrawDialog> createState() => _ManualDrawDialogState();
@@ -26,12 +30,17 @@ class _ManualDrawDialogState extends State<ManualDrawDialog> {
   late final TextEditingController _senaPrizeController;
   late final TextEditingController _quinaPrizeController;
   late final TextEditingController _quadraPrizeController;
+  final Map<int, TextEditingController> _dynamicTierControllers = {};
 
   late Set<int> _selectedNumbers;
+  late Set<int> _secondaryNumbers;
   DateTime? _selectedDate;
   String? _validationError;
 
   bool get _isEditing => widget.initialDraw != null;
+  LotteryGameType get _effectiveGameType =>
+      widget.initialDraw?.gameType ?? widget.gameType;
+  LotterySpec get _spec => _effectiveGameType.spec;
 
   @override
   void initState() {
@@ -59,7 +68,24 @@ class _ManualDrawDialogState extends State<ManualDrawDialog> {
           ? ''
           : _formatDecimal(initial!.quadraPrize!),
     );
+
+    if (_effectiveGameType != LotteryGameType.megaSena) {
+      final initialByTier = {
+        for (final tier in initial?.effectivePrizeTiers ?? const <PrizeTierResult>[])
+          tier.tier: tier,
+      };
+      for (final tier in _spec.prizeTiers) {
+        final existingPrize = initialByTier[tier.tier]?.prize;
+        _dynamicTierControllers[tier.tier] = TextEditingController(
+          text: existingPrize == null ? '' : _formatDecimal(existingPrize),
+        );
+      }
+    }
+
     _selectedNumbers = Set<int>.from(initial?.numbers ?? const <int>[]);
+    _secondaryNumbers = Set<int>.from(
+      initial?.secondaryNumbers ?? const <int>[],
+    );
   }
 
   @override
@@ -69,6 +95,9 @@ class _ManualDrawDialogState extends State<ManualDrawDialog> {
     _senaPrizeController.dispose();
     _quinaPrizeController.dispose();
     _quadraPrizeController.dispose();
+    for (final controller in _dynamicTierControllers.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -142,9 +171,20 @@ class _ManualDrawDialogState extends State<ManualDrawDialog> {
       return;
     }
 
-    if (_selectedNumbers.length != 6) {
+    if (_selectedNumbers.length != _spec.drawnCount) {
       setState(() {
-        _validationError = 'Selecione exatamente 6 dezenas no volante.';
+        _validationError =
+            'Selecione exatamente ${_spec.drawnCount} dezenas no volante.';
+      });
+      return;
+    }
+
+    if (_spec.hasSecondaryDraw &&
+        _secondaryNumbers.isNotEmpty &&
+        _secondaryNumbers.length != _spec.drawnCount) {
+      setState(() {
+        _validationError =
+            'Selecione exatamente ${_spec.drawnCount} dezenas no 2º sorteio (ou deixe vazio).';
       });
       return;
     }
@@ -153,15 +193,38 @@ class _ManualDrawDialogState extends State<ManualDrawDialog> {
     double? senaPrize;
     double? quinaPrize;
     double? quadraPrize;
+    List<PrizeTierResult>? dynamicPrizeTiers;
 
     try {
       drawDate = _parseDate(_dateController.text);
-      senaPrize = _parseOptionalCurrency(_senaPrizeController.text, 'Sena');
-      quinaPrize = _parseOptionalCurrency(_quinaPrizeController.text, 'Quina');
-      quadraPrize = _parseOptionalCurrency(
-        _quadraPrizeController.text,
-        'Quadra',
-      );
+      if (_effectiveGameType == LotteryGameType.megaSena) {
+        senaPrize = _parseOptionalCurrency(_senaPrizeController.text, 'Sena');
+        quinaPrize = _parseOptionalCurrency(_quinaPrizeController.text, 'Quina');
+        quadraPrize = _parseOptionalCurrency(
+          _quadraPrizeController.text,
+          'Quadra',
+        );
+      } else {
+        final parsedTiers = <PrizeTierResult>[];
+        for (final tier in _spec.prizeTiers) {
+          final controller = _dynamicTierControllers[tier.tier];
+          if (controller == null) continue;
+          final parsed = _parseOptionalCurrency(controller.text, tier.label);
+          if (parsed != null) {
+            parsedTiers.add(
+              PrizeTierResult(
+                tier: tier.tier,
+                hitCount: tier.hitCount,
+                label: tier.label,
+                prize: parsed,
+              ),
+            );
+          }
+        }
+        if (parsedTiers.isNotEmpty) {
+          dynamicPrizeTiers = parsedTiers;
+        }
+      }
     } on FormatException catch (error) {
       setState(() => _validationError = error.message);
       return;
@@ -169,11 +232,21 @@ class _ManualDrawDialogState extends State<ManualDrawDialog> {
 
     final result = DrawResult.manualProvisional(
       contestNumber: contestNumber,
+      gameType: _effectiveGameType,
       numbers: _selectedNumbers.toList()..sort(),
+      secondaryNumbers:
+          _spec.hasSecondaryDraw &&
+              _secondaryNumbers.length == _spec.drawnCount
+          ? (_secondaryNumbers.toList()..sort())
+          : null,
       drawDate: drawDate,
       senaPrize: senaPrize,
       quinaPrize: quinaPrize,
       quadraPrize: quadraPrize,
+      prizeTiers: dynamicPrizeTiers,
+      secondaryPrizeTiers: _spec.hasSecondaryDraw
+          ? widget.initialDraw?.secondaryPrizeTiers
+          : null,
     );
 
     Navigator.of(context).pop(result);
@@ -220,6 +293,14 @@ class _ManualDrawDialogState extends State<ManualDrawDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: LotteryModalityBadge(
+                  gameType: _effectiveGameType,
+                  useFullName: true,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
               LayoutBuilder(
                 builder: (context, constraints) {
                   if (constraints.maxWidth < 380) {
@@ -244,10 +325,13 @@ class _ManualDrawDialogState extends State<ManualDrawDialog> {
               ),
               const SizedBox(height: AppSpacing.lg),
               VolanteGrid(
-                title: 'Selecione exatamente 6 dezenas',
+                gameType: _effectiveGameType,
+                title: _spec.hasSecondaryDraw
+                    ? '1º sorteio: selecione ${_spec.drawnCount} dezenas'
+                    : 'Selecione exatamente ${_spec.drawnCount} dezenas',
                 selectedNumbers: _selectedNumbers,
-                minSelection: 6,
-                maxSelection: 6,
+                minSelection: _spec.drawnCount,
+                maxSelection: _spec.drawnCount,
                 onChanged: (next) {
                   setState(() {
                     _selectedNumbers = next.toSet();
@@ -255,6 +339,24 @@ class _ManualDrawDialogState extends State<ManualDrawDialog> {
                   });
                 },
               ),
+              if (_spec.hasSecondaryDraw) ...[
+                const SizedBox(height: AppSpacing.lg),
+                VolanteGrid(
+                  key: const Key('manual_draw_secondary_volante'),
+                  gameType: _effectiveGameType,
+                  title:
+                      '2º sorteio: selecione ${_spec.drawnCount} dezenas (opcional)',
+                  selectedNumbers: _secondaryNumbers,
+                  minSelection: _spec.drawnCount,
+                  maxSelection: _spec.drawnCount,
+                  onChanged: (next) {
+                    setState(() {
+                      _secondaryNumbers = next.toSet();
+                      _validationError = null;
+                    });
+                  },
+                ),
+              ],
               const SizedBox(height: AppSpacing.md),
               Material(
                 color: colors.subtleSurface,
@@ -271,7 +373,9 @@ class _ManualDrawDialogState extends State<ManualDrawDialog> {
                     horizontal: AppSpacing.md,
                   ),
                   title: Text(
-                    'Rateios opcionais (Sena, Quina, Quadra)',
+                    _effectiveGameType == LotteryGameType.megaSena
+                        ? 'Rateios opcionais (Sena, Quina, Quadra)'
+                        : 'Rateios opcionais (${_spec.prizeTiers.map((t) => t.label).join(', ')})',
                     style: theme.textTheme.titleSmall,
                   ),
                   childrenPadding: const EdgeInsets.fromLTRB(
@@ -280,46 +384,66 @@ class _ManualDrawDialogState extends State<ManualDrawDialog> {
                     AppSpacing.md,
                     AppSpacing.md,
                   ),
-                  children: [
-                    TextField(
-                      controller: _senaPrizeController,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: InputDecoration(
-                        labelText: 'Prêmio Sena (R\$)',
-                        hintText: 'Ex.: 15000000,00',
-                        filled: true,
-                        fillColor: colors.card,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm + 2),
-                    TextField(
-                      controller: _quinaPrizeController,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: InputDecoration(
-                        labelText: 'Prêmio Quina (R\$)',
-                        hintText: 'Ex.: 45000,00',
-                        filled: true,
-                        fillColor: colors.card,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm + 2),
-                    TextField(
-                      controller: _quadraPrizeController,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: InputDecoration(
-                        labelText: 'Prêmio Quadra (R\$)',
-                        hintText: 'Ex.: 950,00',
-                        filled: true,
-                        fillColor: colors.card,
-                      ),
-                    ),
-                  ],
+                  children: _effectiveGameType == LotteryGameType.megaSena
+                      ? [
+                          TextField(
+                            controller: _senaPrizeController,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: 'Prêmio Sena (R\$)',
+                              hintText: 'Ex.: 15000000,00',
+                              filled: true,
+                              fillColor: colors.card,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.sm + 2),
+                          TextField(
+                            controller: _quinaPrizeController,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: 'Prêmio Quina (R\$)',
+                              hintText: 'Ex.: 45000,00',
+                              filled: true,
+                              fillColor: colors.card,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.sm + 2),
+                          TextField(
+                            controller: _quadraPrizeController,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: 'Prêmio Quadra (R\$)',
+                              hintText: 'Ex.: 950,00',
+                              filled: true,
+                              fillColor: colors.card,
+                            ),
+                          ),
+                        ]
+                      : [
+                          for (var i = 0; i < _spec.prizeTiers.length; i++) ...[
+                            if (i > 0) const SizedBox(height: AppSpacing.sm + 2),
+                            TextField(
+                              controller:
+                                  _dynamicTierControllers[_spec.prizeTiers[i].tier],
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              decoration: InputDecoration(
+                                labelText:
+                                    'Prêmio ${_spec.prizeTiers[i].label} (R\$)',
+                                filled: true,
+                                fillColor: colors.card,
+                              ),
+                            ),
+                          ],
+                        ],
                 ),
               ),
               if (_validationError != null) ...[

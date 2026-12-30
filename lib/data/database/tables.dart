@@ -4,8 +4,10 @@ class DrawsTable extends Table {
   @override
   String get tableName => 'draws';
 
+  TextColumn get gameType => text().withDefault(const Constant('megasena'))();
   IntColumn get contestNumber => integer()();
   TextColumn get numbersJson => text()();
+  TextColumn get secondaryNumbersJson => text().nullable()();
   TextColumn get drawOrderJson => text().nullable()();
   TextColumn get drawDateIso => text().nullable()();
   TextColumn get source => text()();
@@ -16,6 +18,8 @@ class DrawsTable extends Table {
   IntColumn get senaWinners => integer().nullable()();
   IntColumn get quinaWinners => integer().nullable()();
   IntColumn get quadraWinners => integer().nullable()();
+  TextColumn get prizeTiersJson => text().nullable()();
+  TextColumn get secondaryPrizeTiersJson => text().nullable()();
   IntColumn get nextContestNumber => integer().nullable()();
   TextColumn get nextDrawDateIso => text().nullable()();
   RealColumn get estimatedNextPrize => real().nullable()();
@@ -23,7 +27,7 @@ class DrawsTable extends Table {
   TextColumn get updatedAtIso => text()();
 
   @override
-  Set<Column> get primaryKey => {contestNumber};
+  Set<Column> get primaryKey => {gameType, contestNumber};
 }
 
 class TicketsTable extends Table {
@@ -31,6 +35,7 @@ class TicketsTable extends Table {
   String get tableName => 'tickets';
 
   TextColumn get id => text()();
+  TextColumn get gameType => text().withDefault(const Constant('megasena'))();
   TextColumn get title => text().nullable()();
   IntColumn get startContest => integer()();
   IntColumn get contestCount => integer()();
@@ -65,6 +70,7 @@ class FavoriteGamesTable extends Table {
   String get tableName => 'favorite_games';
 
   TextColumn get id => text()();
+  TextColumn get gameType => text().withDefault(const Constant('megasena'))();
   TextColumn get name => text()();
   TextColumn get numbersJson => text()();
   TextColumn get createdAtIso => text()();

@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../domain/models/lottery_game_type.dart';
 import '../../../../../domain/use_cases/historical_check_use_case.dart';
 import '../../../../core/theme/app_tokens.dart';
+import '../../../../core/widgets/lottery_selector.dart';
 
 enum _StatTone { neutral, positive, warning }
 
@@ -11,34 +13,33 @@ class ReportSummaryCard extends StatelessWidget {
 
   final HistoricalCheckReport report;
 
+  static String _pluralizeTierLabel(PrizeTierSpec tier) {
+    if (tier.label.contains(' ')) return tier.label;
+    return '${tier.label}s';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = AppColors.of(context);
-    final hasBestWin = report.bestHitCount >= 4;
+    final spec = report.gameType.spec;
+    final hasBestWin = report.winningMatches.isNotEmpty;
 
-    final tiles = [
-      _SummaryStatTile(
-        label: 'Senas',
-        value: report.totalSenaDraws.toString(),
-        tone: report.totalSenaDraws > 0
-            ? _StatTone.positive
-            : _StatTone.neutral,
-      ),
-      _SummaryStatTile(
-        label: 'Quinas',
-        value: report.totalQuinaDraws.toString(),
-        tone: report.totalQuinaDraws > 0
-            ? _StatTone.positive
-            : _StatTone.neutral,
-      ),
-      _SummaryStatTile(
-        label: 'Quadras',
-        value: report.totalQuadraDraws.toString(),
-        tone: report.totalQuadraDraws > 0
-            ? _StatTone.warning
-            : _StatTone.neutral,
-      ),
+    final tiles = <Widget>[
+      for (final tier in spec.prizeTiers)
+        Builder(
+          builder: (context) {
+            final count = report.drawsByHitCount[tier.hitCount] ?? 0;
+            final tone = count == 0
+                ? _StatTone.neutral
+                : (tier.tier <= 2 ? _StatTone.positive : _StatTone.warning);
+            return _SummaryStatTile(
+              label: _pluralizeTierLabel(tier),
+              value: count.toString(),
+              tone: tone,
+            );
+          },
+        ),
       _SummaryStatTile(
         label: 'Concursos analisados',
         value: report.totalDrawsChecked.toString(),
@@ -58,11 +59,22 @@ class ReportSummaryCard extends StatelessWidget {
               spacing: AppSpacing.sm,
               runSpacing: AppSpacing.xs,
               children: [
-                Text(
-                  'Resumo da conferência',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      'Resumo da conferência',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    LotteryModalityBadge(
+                      gameType: report.gameType,
+                      useFullName: true,
+                    ),
+                  ],
                 ),
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -94,46 +106,29 @@ class ReportSummaryCard extends StatelessWidget {
                 final maxWidth = constraints.hasBoundedWidth
                     ? constraints.maxWidth
                     : MediaQuery.sizeOf(context).width;
-                final isWide = maxWidth >= 520;
-
-                if (isWide) {
-                  return IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var i = 0; i < tiles.length; i++) ...[
-                          if (i > 0) const SizedBox(width: AppSpacing.md),
-                          Expanded(child: tiles[i]),
-                        ],
-                      ],
-                    ),
-                  );
-                }
+                final columns = maxWidth >= 520 ? 4 : 2;
+                final rowCount = (tiles.length + columns - 1) ~/ columns;
 
                 return Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(child: tiles[0]),
-                          const SizedBox(width: AppSpacing.md),
-                          Expanded(child: tiles[1]),
-                        ],
+                    for (var row = 0; row < rowCount; row++) ...[
+                      if (row > 0) const SizedBox(height: AppSpacing.md),
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (var col = 0; col < columns; col++) ...[
+                              if (col > 0) const SizedBox(width: AppSpacing.md),
+                              if (row * columns + col < tiles.length)
+                                Expanded(child: tiles[row * columns + col])
+                              else
+                                const Expanded(child: SizedBox.shrink()),
+                            ],
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(child: tiles[2]),
-                          const SizedBox(width: AppSpacing.md),
-                          Expanded(child: tiles[3]),
-                        ],
-                      ),
-                    ),
+                    ],
                   ],
                 );
               },
@@ -203,12 +198,17 @@ class _SummaryStatTile extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
-          Text(
-            value,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              color: valueColor,
-              fontWeight: FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                color: valueColor,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ],

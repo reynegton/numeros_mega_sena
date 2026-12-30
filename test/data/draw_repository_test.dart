@@ -11,6 +11,7 @@ import 'package:mega_sena_conferencia/data/database/app_database.dart';
 import 'package:mega_sena_conferencia/data/repositories/draw_repository.dart';
 import 'package:mega_sena_conferencia/data/services/lottery_api_service.dart';
 import 'package:mega_sena_conferencia/domain/models/draw_result.dart';
+import 'package:mega_sena_conferencia/domain/models/lottery_game_type.dart';
 
 class _CountingQueryInterceptor extends QueryInterceptor {
   int drawsSelectCount = 0;
@@ -843,6 +844,390 @@ void main() {
         // Segunda execução não insere nada novo
         final secondInserted = await repository.syncFullCompactHistory();
         expect(secondInserted, 0);
+      },
+    );
+  });
+
+  group('Multi-loteria', () {
+    test(
+      'persiste, consulta, observa e exclui o mesmo contestNumber em megaSena e lotofacil sem colisão',
+      () async {
+        final lotofacilNumbers = List<int>.generate(15, (i) => i + 1);
+        final client = MockClient((request) async {
+          if (request.url.path.endsWith('/megasena/3000')) {
+            return _jsonResponse(
+              _caixaPayload(
+                numero: 3000,
+                dezenas: ['05', '12', '23', '34', '45', '56'],
+              ),
+            );
+          }
+          if (request.url.path.endsWith('/lotofacil/3000')) {
+            return _jsonResponse({
+              'numero': 3000,
+              'dataApuracao': '10/04/2025',
+              'listaDezenas': lotofacilNumbers
+                  .map((n) => n.toString().padLeft(2, '0'))
+                  .toList(),
+              'acumulado': false,
+              'listaRateioPremio': [
+                {
+                  'faixa': 1,
+                  'descricaoFaixa': '15 acertos',
+                  'numeroDeGanhadores': 2,
+                  'valorPremio': 850000.0,
+                },
+              ],
+            });
+          }
+          return _jsonResponse({}, statusCode: 404);
+        });
+
+        final repository = DrawRepository(
+          db: db,
+          apiService: LotteryApiService(client: client),
+        );
+        addTearDown(repository.dispose);
+
+        await repository.saveManualDraw(
+          DrawResult.manualProvisional(
+            contestNumber: 3000,
+            gameType: LotteryGameType.megaSena,
+            numbers: [1, 2, 3, 4, 5, 6],
+          ),
+        );
+        await repository.saveManualDraw(
+          DrawResult.manualProvisional(
+            contestNumber: 3000,
+            gameType: LotteryGameType.lotofacil,
+            numbers: lotofacilNumbers,
+          ),
+        );
+        await repository.saveManualDraw(
+          DrawResult.manualProvisional(
+            contestNumber: 3001,
+            gameType: LotteryGameType.lotofacil,
+            numbers: List<int>.generate(15, (i) => i + 2),
+          ),
+        );
+
+        final megaManual = await repository.getDraw(
+          3000,
+          gameType: LotteryGameType.megaSena,
+        );
+        final lotoManual = await repository.getDraw(
+          3000,
+          gameType: LotteryGameType.lotofacil,
+        );
+        expect(megaManual!.gameType, LotteryGameType.megaSena);
+        expect(megaManual.numbers, [1, 2, 3, 4, 5, 6]);
+        expect(lotoManual!.gameType, LotteryGameType.lotofacil);
+        expect(lotoManual.numbers, lotofacilNumbers);
+
+        final allDraws = await repository.getAllDraws();
+        expect(allDraws, hasLength(3));
+        expect(
+          await repository.getAllDraws(gameType: LotteryGameType.megaSena),
+          hasLength(1),
+        );
+        expect(
+          await repository.getAllDraws(gameType: LotteryGameType.lotofacil),
+          hasLength(2),
+        );
+
+        expect(
+          (await repository
+                  .watchLatestDraw(gameType: LotteryGameType.megaSena)
+                  .first)!
+              .contestNumber,
+          3000,
+        );
+        expect(
+          (await repository
+                  .watchLatestDraw(gameType: LotteryGameType.lotofacil)
+                  .first)!
+              .contestNumber,
+          3001,
+        );
+
+        // Excluir manual da Lotofácil 3000 não afeta Mega-Sena 3000
+        expect(
+          await repository.deleteManualDraw(
+            3000,
+            gameType: LotteryGameType.lotofacil,
+          ),
+          isTrue,
+        );
+        expect(
+          await repository.getDraw(3000, gameType: LotteryGameType.lotofacil),
+          isNull,
+        );
+        expect(
+          await repository.getDraw(3000, gameType: LotteryGameType.megaSena),
+          isNotNull,
+        );
+
+        // Sync oficial da Mega-Sena 3000 substitui apenas o manual da Mega-Sena 3000
+        final megaSync = await repository.syncContest(
+          3000,
+          gameType: LotteryGameType.megaSena,
+        );
+        expect(megaSync.replacedManualDraw, isTrue);
+        expect(megaSync.draw.gameType, LotteryGameType.megaSena);
+
+        // Sync oficial da Lotofácil 3000 insere sem afetar Mega-Sena 3000
+        final lotoSync = await repository.syncContest(
+          3000,
+          gameType: LotteryGameType.lotofacil,
+        );
+        expect(lotoSync.replacedManualDraw, isFalse);
+        expect(lotoSync.draw.gameType, LotteryGameType.lotofacil);
+        expect(lotoSync.draw.prizeTiers, hasLength(1));
+        expect(lotoSync.draw.prizeTiers!.single.prize, 850000.0);
+
+        final watchedLoto = await repository
+            .watchDrawsFor(LotteryGameType.lotofacil)
+            .first;
+        expect(watchedLoto.map((d) => d.contestNumber), [3001, 3000]);
+        expect(
+          watchedLoto.every((d) => d.gameType == LotteryGameType.lotofacil),
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'preserva secondaryNumbers, prizeTiers e secondaryPrizeTiers na Dupla Sena',
+      () async {
+        final client = MockClient((request) async {
+          if (request.url.path.endsWith('/duplasena/2700')) {
+            return _jsonResponse({
+              'numero': 2700,
+              'dataApuracao': '12/04/2025',
+              'listaDezenas': ['02', '10', '18', '25', '33', '44'],
+              'listaDezenasSegundoSorteio': ['05', '11', '19', '27', '35', '49'],
+              'acumulado': false,
+              'listaRateioPremio': [
+                {
+                  'faixa': 1,
+                  'descricaoFaixa': 'Sena (1º sorteio)',
+                  'numeroDeGanhadores': 1,
+                  'valorPremio': 1200000.0,
+                },
+                {
+                  'faixa': 2,
+                  'descricaoFaixa': 'Quina (1º sorteio)',
+                  'numeroDeGanhadores': 12,
+                  'valorPremio': 4500.0,
+                },
+                {
+                  'faixa': 3,
+                  'descricaoFaixa': 'Quadra (1º sorteio)',
+                  'numeroDeGanhadores': 400,
+                  'valorPremio': 120.0,
+                },
+                {
+                  'faixa': 4,
+                  'descricaoFaixa': 'Terno (1º sorteio)',
+                  'numeroDeGanhadores': 6000,
+                  'valorPremio': 3.5,
+                },
+                {
+                  'faixa': 5,
+                  'descricaoFaixa': 'Sena (2º sorteio)',
+                  'numeroDeGanhadores': 0,
+                  'valorPremio': 0.0,
+                },
+                {
+                  'faixa': 6,
+                  'descricaoFaixa': 'Quina (2º sorteio)',
+                  'numeroDeGanhadores': 8,
+                  'valorPremio': 5200.0,
+                },
+                {
+                  'faixa': 7,
+                  'descricaoFaixa': 'Quadra (2º sorteio)',
+                  'numeroDeGanhadores': 350,
+                  'valorPremio': 130.0,
+                },
+                {
+                  'faixa': 8,
+                  'descricaoFaixa': 'Terno (2º sorteio)',
+                  'numeroDeGanhadores': 5500,
+                  'valorPremio': 3.5,
+                },
+              ],
+            });
+          }
+          return _jsonResponse({}, statusCode: 404);
+        });
+
+        final repository = DrawRepository(
+          db: db,
+          apiService: LotteryApiService(client: client),
+        );
+        addTearDown(repository.dispose);
+
+        await repository.saveManualDraw(
+          DrawResult.manualProvisional(
+            contestNumber: 2701,
+            gameType: LotteryGameType.duplaSena,
+            numbers: [1, 3, 5, 7, 9, 11],
+            secondaryNumbers: [2, 4, 6, 8, 10, 12],
+            prizeTiers: const [
+              PrizeTierResult(
+                tier: 1,
+                hitCount: 6,
+                label: 'Sena',
+                winners: 1,
+                prize: 500000.0,
+              ),
+            ],
+            secondaryPrizeTiers: const [
+              PrizeTierResult(
+                tier: 1,
+                hitCount: 6,
+                label: 'Sena',
+                winners: 0,
+                prize: 0.0,
+              ),
+            ],
+          ),
+        );
+
+        final manualSaved = await repository.getDraw(
+          2701,
+          gameType: LotteryGameType.duplaSena,
+        );
+        expect(manualSaved!.secondaryNumbers, [2, 4, 6, 8, 10, 12]);
+        expect(manualSaved.prizeTiers!.single.prize, 500000.0);
+        expect(manualSaved.secondaryPrizeTiers!.single.winners, 0);
+
+        final synced = await repository.syncContest(
+          2700,
+          gameType: LotteryGameType.duplaSena,
+        );
+        expect(synced.draw.gameType, LotteryGameType.duplaSena);
+        expect(synced.draw.secondaryNumbers, [5, 11, 19, 27, 35, 49]);
+        expect(synced.draw.prizeTiers, hasLength(4));
+        expect(synced.draw.secondaryPrizeTiers, hasLength(4));
+
+        final stored = await repository.getDraw(
+          2700,
+          gameType: LotteryGameType.duplaSena,
+        );
+        expect(stored!.secondaryNumbers, [5, 11, 19, 27, 35, 49]);
+        expect(stored.prizeTiers!.first.prize, 1200000.0);
+        expect(stored.secondaryPrizeTiers![1].prize, 5200.0);
+      },
+    );
+
+    test(
+      'syncFullCompactHistory retorna 0 sem chamar rede para modalidades sem suporte e filtra existingNumbers por gameType',
+      () async {
+        var compactCalls = 0;
+        final client = MockClient((request) async {
+          if (request.url.path.endsWith('concursos.json')) {
+            compactCalls++;
+            return _jsonResponse([
+              [
+                2800,
+                '2025-01-01',
+                [10, 20, 30, 40, 50, 60],
+              ],
+            ]);
+          }
+          return _jsonResponse({}, statusCode: 404);
+        });
+
+        final repository = DrawRepository(
+          db: db,
+          apiService: LotteryApiService(client: client),
+        );
+        addTearDown(repository.dispose);
+
+        expect(
+          await repository.syncFullCompactHistory(
+            gameType: LotteryGameType.lotofacil,
+          ),
+          0,
+        );
+        expect(compactCalls, 0);
+
+        // Salva concurso 2800 na Lotofácil; não deve impedir inserir 2800 na Mega-Sena
+        await repository.saveManualDraw(
+          DrawResult.manualProvisional(
+            contestNumber: 2800,
+            gameType: LotteryGameType.lotofacil,
+            numbers: List<int>.generate(15, (i) => i + 1),
+          ),
+        );
+
+        final inserted = await repository.syncFullCompactHistory(
+          gameType: LotteryGameType.megaSena,
+        );
+        expect(inserted, 1);
+        expect(compactCalls, 1);
+        expect(
+          await repository.getDraw(2800, gameType: LotteryGameType.megaSena),
+          isNotNull,
+        );
+      },
+    );
+
+    test(
+      'watchDrawsFor compartilha a mesma query de watchAllDraws sem SELECT extra',
+      () async {
+        await db.close();
+        final interceptor = _CountingQueryInterceptor();
+        final spiedDb = AppDatabase.forTesting(
+          NativeDatabase.memory().interceptWith(interceptor),
+        );
+        addTearDown(spiedDb.close);
+
+        final repository = DrawRepository(
+          db: spiedDb,
+          apiService: LotteryApiService(
+            client: MockClient((_) async => _jsonResponse({}, statusCode: 500)),
+          ),
+        );
+        addTearDown(repository.dispose);
+
+        final allEvents = <List<DrawResult>>[];
+        final quinaEvents = <List<DrawResult>>[];
+        final gotAll = Completer<void>();
+        final gotQuina = Completer<void>();
+
+        final subAll = repository.watchAllDraws().listen((draws) {
+          allEvents.add(draws);
+          if (!gotAll.isCompleted) gotAll.complete();
+        });
+        final subQuina = repository
+            .watchDrawsFor(LotteryGameType.quina)
+            .listen((draws) {
+              quinaEvents.add(draws);
+              if (!gotQuina.isCompleted) gotQuina.complete();
+            });
+
+        await Future.wait([gotAll.future, gotQuina.future]);
+        expect(interceptor.drawsSelectCount, 1);
+
+        await repository.saveManualDraw(
+          DrawResult.manualProvisional(
+            contestNumber: 6500,
+            gameType: LotteryGameType.quina,
+            numbers: [5, 15, 25, 35, 45],
+          ),
+        );
+        while (allEvents.length < 2 || quinaEvents.length < 2) {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
+
+        expect(interceptor.drawsSelectCount, 2);
+        expect(quinaEvents.last.single.gameType, LotteryGameType.quina);
+
+        await subAll.cancel();
+        await subQuina.cancel();
       },
     );
   });

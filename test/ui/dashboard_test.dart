@@ -12,11 +12,17 @@ import 'package:mega_sena_conferencia/data/repositories/ticket_repository.dart';
 import 'package:mega_sena_conferencia/data/services/lottery_api_service.dart';
 import 'package:mega_sena_conferencia/domain/models/draw_result.dart';
 import 'package:mega_sena_conferencia/domain/models/favorite_game.dart';
+import 'package:mega_sena_conferencia/domain/models/lottery_game_type.dart';
 import 'package:mega_sena_conferencia/domain/models/ticket.dart';
+import 'package:mega_sena_conferencia/domain/use_cases/check_ticket_use_case.dart';
+import 'package:mega_sena_conferencia/ui/core/formatters/brl_formatter.dart';
 import 'package:mega_sena_conferencia/ui/core/theme/app_theme.dart';
+import 'package:mega_sena_conferencia/ui/core/widgets/lottery_selector.dart';
 import 'package:mega_sena_conferencia/ui/features/dashboard/view_models/dashboard_view_model.dart';
 import 'package:mega_sena_conferencia/ui/features/dashboard/views/dashboard_view.dart';
 import 'package:mega_sena_conferencia/ui/features/dashboard/views/quick_check_sheet.dart';
+import 'package:mega_sena_conferencia/ui/features/dashboard/views/widgets/latest_draw_card.dart';
+import 'package:mega_sena_conferencia/ui/features/dashboard/views/widgets/latest_tickets_summary_section.dart';
 
 Map<String, dynamic> _caixaPayload({
   required int numero,
@@ -310,5 +316,363 @@ void main() {
     expect(find.text('Manual / Provisório'), findsOneWidget);
     expect(find.text('Bilhete Manual'), findsOneWidget);
     expect(find.text('Premiado'), findsOneWidget);
+  });
+
+  testWidgets(
+      'visão consolidada multi-loteria alterna modalidades, exibe 2º sorteio, rateio dinâmico e badges nos bilhetes',
+      (tester) async {
+    await setUpHarness(
+      MockClient((request) async {
+        final path = request.url.path;
+        if (path.endsWith('/megasena')) {
+          return _jsonResponse(
+            _caixaPayload(
+              numero: 2850,
+              dezenas: ['05', '12', '23', '34', '45', '56'],
+            ),
+          );
+        }
+        if (path.endsWith('/lotofacil')) {
+          return _jsonResponse({
+            'numero': 3300,
+            'dataApuracao': '10/04/2025',
+            'listaDezenas': List.generate(
+              15,
+              (i) => (i + 1).toString().padLeft(2, '0'),
+            ),
+            'acumulado': false,
+            'listaRateioPremio': [
+              {'faixa': 1, 'numeroDeGanhadores': 2, 'valorPremio': 1800000.0},
+              {'faixa': 5, 'numeroDeGanhadores': 50000, 'valorPremio': 6.0},
+            ],
+            'numeroConcursoProximo': 3301,
+            'valorEstimadoProximoConcurso': 1700000.0,
+          });
+        }
+        if (path.endsWith('/quina')) {
+          return _jsonResponse({
+            'numero': 6600,
+            'dataApuracao': '10/04/2025',
+            'listaDezenas': ['05', '10', '15', '20', '25'],
+            'acumulado': false,
+            'listaRateioPremio': [
+              {'faixa': 1, 'numeroDeGanhadores': 1, 'valorPremio': 500000.0},
+            ],
+            'numeroConcursoProximo': 6601,
+          });
+        }
+        if (path.endsWith('/lotomania')) {
+          return _jsonResponse({
+            'numero': 2700,
+            'dataApuracao': '10/04/2025',
+            'listaDezenas': List.generate(
+              20,
+              (i) => i.toString().padLeft(2, '0'),
+            ),
+            'acumulado': false,
+            'listaRateioPremio': [
+              {'faixa': 1, 'numeroDeGanhadores': 0, 'valorPremio': 0.0},
+              {'faixa': 6, 'numeroDeGanhadores': 3000, 'valorPremio': 12.0},
+            ],
+            'numeroConcursoProximo': 2701,
+          });
+        }
+        if (path.endsWith('/duplasena')) {
+          return _jsonResponse({
+            'numero': 2800,
+            'dataApuracao': '10/04/2025',
+            'listaDezenas': ['01', '10', '20', '30', '40', '50'],
+            'listaDezenasSegundoSorteio': ['02', '12', '22', '32', '42', '48'],
+            'acumulado': false,
+            'listaRateioPremio': [
+              {'faixa': 1, 'numeroDeGanhadores': 1, 'valorPremio': 500000.0},
+              {'faixa': 4, 'numeroDeGanhadores': 1200, 'valorPremio': 120.0},
+              {'faixa': 5, 'numeroDeGanhadores': 1, 'valorPremio': 100000.0},
+            ],
+            'numeroConcursoProximo': 2801,
+          });
+        }
+        return _jsonResponse({}, statusCode: 404);
+      }),
+    );
+
+    await ticketRepository.saveTicket(
+      Ticket(
+        id: 't-loto',
+        gameType: LotteryGameType.lotofacil,
+        title: 'Bilhete Lotofácil',
+        startContest: 3300,
+        games: [
+          TicketGame(
+            id: 'g-loto',
+            gameType: LotteryGameType.lotofacil,
+            numbers: List.generate(15, (i) => i + 1),
+          ),
+        ],
+        amountPaid: 3.5,
+        createdAt: DateTime(2025, 4, 10),
+      ),
+    );
+
+    await tester.pumpWidget(buildApp(viewModel));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('sync_all_latest_button')));
+    await tester.pumpAndSettle();
+
+    expect(viewModel.errorMessage, isNull);
+    expect(find.byKey(const Key('dashboard_lottery_filter')), findsOneWidget);
+    expect(find.text('Concurso 2850'), findsOneWidget);
+    expect(find.text('Bilhete Lotofácil'), findsOneWidget);
+    expect(find.text('1x 15 acertos'), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('dashboard_lottery_filter')),
+        matching: find.text('Lotofácil'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Concurso 3300'), findsOneWidget);
+    expect(find.text('15 acertos'), findsOneWidget);
+    expect(find.text('11 acertos'), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('dashboard_lottery_filter')),
+        matching: find.text('Dupla Sena'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Concurso 2800'), findsOneWidget);
+    expect(find.text('1º sorteio'), findsOneWidget);
+    expect(find.text('2º sorteio'), findsOneWidget);
+    expect(find.text('48'), findsOneWidget);
+    expect(find.text('Rateio (1º sorteio)'), findsOneWidget);
+    expect(find.text('Rateio (2º sorteio)'), findsOneWidget);
+    expect(find.text(BrlFormatter.formatCurrency(100000.0)), findsOneWidget);
+  });
+
+  testWidgets('QuickCheckSheet permite trocar modalidade e simular Quina',
+      (tester) async {
+    await setUpHarness(
+      MockClient((_) async => _jsonResponse({}, statusCode: 500)),
+    );
+
+    await ticketRepository.saveTicket(
+      Ticket(
+        id: 't-quina',
+        gameType: LotteryGameType.quina,
+        title: 'Bilhete Quina',
+        startContest: 6500,
+        games: [
+          TicketGame(
+            id: 'g-quina',
+            gameType: LotteryGameType.quina,
+            numbers: const [5, 10, 15, 20, 25],
+          ),
+        ],
+        amountPaid: 3.0,
+        createdAt: DateTime(2025, 4, 10),
+      ),
+    );
+
+    await tester.pumpWidget(buildApp(viewModel));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('quick_check_button')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('quick_check_lottery_filter')),
+        matching: find.text('Quina'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('80'), findsOneWidget);
+
+    for (final ball in ['05', '10', '15', '20', '25']) {
+      final target = find.descendant(
+        of: find.byType(QuickCheckSheet),
+        matching: find.text(ball),
+      );
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bilhete Quina'), findsOneWidget);
+    expect(find.text('Quina (5)'), findsOneWidget);
+  });
+
+  testWidgets(
+      'LatestDrawCard vazio em largura estreita (< 520px) exibe LotteryModalityBadge',
+      (tester) async {
+    tester.view.physicalSize = const Size(380, 700);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await setUpHarness(
+      MockClient((_) async => _jsonResponse({}, statusCode: 500)),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: LatestDrawCard(
+            draw: null,
+            gameType: LotteryGameType.lotofacil,
+            isSyncing: false,
+            onSync: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Nenhum concurso salvo ainda'), findsOneWidget);
+    expect(find.byType(LotteryModalityBadge), findsOneWidget);
+    expect(find.text('Lotofácil'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'LatestTicketsSummarySection calcula melhor acerto pelo 2º sorteio e soma faixas via totalCountsByHit',
+      (tester) async {
+    await setUpHarness(
+      MockClient((_) async => _jsonResponse({}, statusCode: 500)),
+    );
+
+    final duplaDraw = DrawResult(
+      contestNumber: 2800,
+      gameType: LotteryGameType.duplaSena,
+      numbers: const [30, 31, 32, 33, 34, 35],
+      secondaryNumbers: const [1, 2, 3, 4, 5, 6],
+      source: DrawSource.api,
+      prizeTiers: const [
+        PrizeTierResult(tier: 1, hitCount: 6, label: 'Sena', prize: 400000.0),
+      ],
+      secondaryPrizeTiers: const [
+        PrizeTierResult(tier: 1, hitCount: 6, label: 'Sena', prize: 80000.0),
+      ],
+    );
+
+    final ticket = Ticket(
+      id: 't-dupla-2nd',
+      gameType: LotteryGameType.duplaSena,
+      title: 'Bilhete Dupla 2º Sorteio',
+      startContest: 2800,
+      games: [
+        TicketGame(
+          id: 'g-d1',
+          gameType: LotteryGameType.duplaSena,
+          numbers: const [1, 2, 3, 4, 5, 6],
+        ),
+      ],
+      amountPaid: 3.0,
+      createdAt: DateTime(2025, 4, 10),
+    );
+
+    final checkResult = const CheckTicketUseCase().checkTicketAgainstDraw(
+      ticket: ticket,
+      draw: duplaDraw,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: LatestTicketsSummarySection(
+            latestDraw: duplaDraw,
+            hasAnyLatestDraw: true,
+            results: [checkResult],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LotteryModalityBadge), findsOneWidget);
+    expect(find.textContaining('Melhor acerto: 6'), findsOneWidget);
+    expect(find.text('1x Sena'), findsOneWidget);
+    expect(find.text(BrlFormatter.formatCurrency(80000.0)), findsOneWidget);
+  });
+
+  testWidgets(
+      'QuickCheckSheet salva manual provisório Dupla Sena com 2º volante e rateio dinâmico',
+      (tester) async {
+    await setUpHarness(
+      MockClient((_) async => _jsonResponse({}, statusCode: 500)),
+    );
+
+    await tester.pumpWidget(buildApp(viewModel));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('quick_check_button')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('quick_check_lottery_filter')),
+        matching: find.text('Dupla Sena'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Salvar como Manual / Provisório'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('quick_check_secondary_volante')),
+      findsOneWidget,
+    );
+
+    for (final ball in ['01', '02', '03', '04', '05', '06']) {
+      final target = find.descendant(
+        of: find.byType(QuickCheckSheet),
+        matching: find.text(ball),
+      ).first;
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pump();
+    }
+
+    for (final ball in ['10', '20', '30', '40', '45', '50']) {
+      final target = find.descendant(
+        of: find.byKey(const Key('quick_check_secondary_volante')),
+        matching: find.text(ball),
+      );
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pump();
+    }
+
+    await tester.ensureVisible(find.byKey(const Key('optional_prize_tile')));
+    await tester.tap(find.byKey(const Key('optional_prize_tile')));
+    await tester.pumpAndSettle();
+
+    final tier1Field = find.byKey(const Key('manual_tier_1_prize_field'));
+    await tester.ensureVisible(tier1Field);
+    await tester.enterText(tier1Field, '250000,00');
+
+    await tester.ensureVisible(find.byKey(const Key('save_manual_button')));
+    await tester.tap(find.byKey(const Key('save_manual_button')));
+    await tester.pumpAndSettle();
+
+    final saved = await drawRepository.getDraw(
+      1,
+      gameType: LotteryGameType.duplaSena,
+    );
+    expect(saved, isNotNull);
+    expect(saved!.numbers, [1, 2, 3, 4, 5, 6]);
+    expect(saved.secondaryNumbers, [10, 20, 30, 40, 45, 50]);
+    expect(saved.effectivePrizeTiers.first.prize, 250000.0);
   });
 }

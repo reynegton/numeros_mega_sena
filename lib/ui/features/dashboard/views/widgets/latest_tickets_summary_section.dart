@@ -2,9 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../domain/models/check_result.dart';
 import '../../../../../domain/models/draw_result.dart';
+import '../../../../../domain/models/lottery_game_type.dart';
 import '../../../../core/formatters/brl_formatter.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/widgets/app_empty_state.dart';
+import '../../../../core/widgets/lottery_selector.dart';
 
 /// Seção de resumo dos bilhetes no último concurso exibida no Dashboard.
 class LatestTicketsSummarySection extends StatelessWidget {
@@ -12,10 +14,12 @@ class LatestTicketsSummarySection extends StatelessWidget {
     super.key,
     required this.latestDraw,
     required this.results,
+    this.hasAnyLatestDraw = false,
   });
 
   final DrawResult? latestDraw;
   final List<TicketContestCheckResult> results;
+  final bool hasAnyLatestDraw;
 
   @override
   Widget build(BuildContext context) {
@@ -70,7 +74,17 @@ class LatestTicketsSummarySection extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.md),
-        if (latestDraw == null)
+        if (results.isNotEmpty)
+          Column(
+            children: [
+              for (var i = 0; i < results.length; i++) ...[
+                _TicketResultSummaryCard(result: results[i]),
+                if (i < results.length - 1)
+                  const SizedBox(height: AppSpacing.sm),
+              ],
+            ],
+          )
+        else if (latestDraw == null && !hasAnyLatestDraw)
           const Card(
             child: AppEmptyState(
               scrollable: false,
@@ -80,25 +94,16 @@ class LatestTicketsSummarySection extends StatelessWidget {
                   'Sincronize ou registre um resultado manual para conferir seus bilhetes.',
             ),
           )
-        else if (results.isEmpty)
+        else
           Card(
             child: AppEmptyState(
               scrollable: false,
               icon: Icons.receipt_long_outlined,
               title: 'Nenhum bilhete neste concurso',
-              description:
-                  'Nenhum bilhete cobre o concurso ${latestDraw!.contestNumber}.',
+              description: latestDraw != null
+                  ? 'Nenhum bilhete cobre o concurso ${latestDraw!.contestNumber}.'
+                  : 'Nenhum bilhete cobre o último concurso sincronizado.',
             ),
-          )
-        else
-          Column(
-            children: [
-              for (var i = 0; i < results.length; i++) ...[
-                _TicketResultSummaryCard(result: results[i]),
-                if (i < results.length - 1)
-                  const SizedBox(height: AppSpacing.sm),
-              ],
-            ],
           ),
       ],
     );
@@ -157,7 +162,16 @@ class _TicketResultSummaryCard extends StatelessWidget {
 
     final maxHits = result.gameResults.fold<int>(
       0,
-      (best, game) => game.hitCount > best ? game.hitCount : best,
+      (best, game) {
+        final primaryHits = game.hitCount;
+        final secondaryHits = ticket.gameType.spec.hasSecondaryDraw
+            ? game.secondaryHitCount
+            : 0;
+        final gameBest = primaryHits > secondaryHits
+            ? primaryHits
+            : secondaryHits;
+        return gameBest > best ? gameBest : best;
+      },
     );
 
     final statusWidget = result.isPendingOfficialRateio
@@ -205,10 +219,13 @@ class _TicketResultSummaryCard extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xs),
             Wrap(
-              spacing: AppSpacing.md,
+              spacing: AppSpacing.sm,
               runSpacing: AppSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
+                LotteryModalityBadge(gameType: ticket.gameType),
                 Text(
+                  'Concurso #${result.drawResult.contestNumber} · '
                   '${ticket.games.length} jogo(s) · Melhor acerto: $maxHits',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colors.textMuted,
@@ -272,10 +289,23 @@ class _TicketResultSummaryCard extends StatelessWidget {
   }
 
   String _formatWinsSummary(TicketContestCheckResult result) {
+    final gameType = result.ticket.gameType;
+    if (gameType == LotteryGameType.megaSena) {
+      final parts = <String>[];
+      if (result.totalSenas > 0) parts.add('${result.totalSenas} Sena(s)');
+      if (result.totalQuinas > 0) parts.add('${result.totalQuinas} Quina(s)');
+      if (result.totalQuadras > 0) parts.add('${result.totalQuadras} Quadra(s)');
+      return parts.join(' · ');
+    }
+
+    final counts = result.totalCountsByHit;
     final parts = <String>[];
-    if (result.totalSenas > 0) parts.add('${result.totalSenas} Sena(s)');
-    if (result.totalQuinas > 0) parts.add('${result.totalQuinas} Quina(s)');
-    if (result.totalQuadras > 0) parts.add('${result.totalQuadras} Quadra(s)');
+    for (final tier in gameType.spec.prizeTiers) {
+      final count = counts[tier.hitCount] ?? 0;
+      if (count > 0) {
+        parts.add('${count}x ${tier.label}');
+      }
+    }
     return parts.join(' · ');
   }
 }

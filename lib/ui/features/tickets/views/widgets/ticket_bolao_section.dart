@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../domain/models/lottery_game_type.dart';
 import '../../../../../domain/models/ticket.dart';
-import '../../../../../domain/use_cases/prize_calculator.dart';
 import '../../../../core/formatters/brl_formatter.dart';
 import '../../../../core/theme/app_tokens.dart';
 
@@ -131,10 +131,12 @@ class TicketBolaoSection extends StatelessWidget {
     super.key,
     required this.controller,
     required this.computeTheoreticalCost,
+    this.gameType = LotteryGameType.megaSena,
   });
 
   final TicketBolaoController controller;
   final double Function() computeTheoreticalCost;
+  final LotteryGameType gameType;
 
   @override
   Widget build(BuildContext context) {
@@ -218,7 +220,7 @@ class TicketBolaoSection extends StatelessWidget {
                     computeTheoreticalCost,
                   ),
                 ),
-                for (final preset in PrizeCalculator.teimosinhaPresets)
+                for (final preset in gameType.spec.teimosinhaPresets)
                   ChoiceChip(
                     label: Text('$preset'),
                     selected: parsedContestCount == preset,

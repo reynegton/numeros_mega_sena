@@ -8,6 +8,7 @@ import '../../../../data/repositories/ticket_repository.dart';
 import '../../../../domain/models/check_result.dart';
 import '../../../../domain/models/draw_result.dart';
 import '../../../../domain/models/favorite_game.dart';
+import '../../../../domain/models/lottery_game_type.dart';
 import '../../../../domain/models/ticket.dart';
 import '../../../../domain/use_cases/check_ticket_use_case.dart';
 
@@ -17,7 +18,7 @@ typedef SimulationResult = ({
   List<GameCheckResult> favorites,
 });
 
-/// ViewModel do Dashboard: observa último concurso, bilhetes e favoritos,
+/// ViewModel do Dashboard: observa último concurso por modalidade, bilhetes e favoritos,
 /// sincroniza com a API e coordena simulação e cadastro manual provisório.
 class DashboardViewModel extends ChangeNotifier {
   DashboardViewModel({
@@ -25,10 +26,18 @@ class DashboardViewModel extends ChangeNotifier {
     required this._ticketRepository,
     required this._favoriteGameRepository,
     CheckTicketUseCase? checkTicketUseCase,
+    this._activeGameType = LotteryGameType.megaSena,
   }) : _checkTicketUseCase = checkTicketUseCase ?? const CheckTicketUseCase() {
-    _latestDrawSubscription = _drawRepository.watchLatestDraw().listen(
-      (draw) {
-        _latestDraw = draw;
+    _allDrawsSubscription = _drawRepository.watchAllDraws().listen(
+      (draws) {
+        final latestByType = <LotteryGameType, DrawResult>{};
+        for (final draw in draws) {
+          final existing = latestByType[draw.gameType];
+          if (existing == null || draw.contestNumber > existing.contestNumber) {
+            latestByType[draw.gameType] = draw;
+          }
+        }
+        _latestDrawsByGameType = Map.unmodifiable(latestByType);
         _recomputeLatestResults();
         _safeNotify();
       },
@@ -67,11 +76,12 @@ class DashboardViewModel extends ChangeNotifier {
   final FavoriteGameRepository _favoriteGameRepository;
   final CheckTicketUseCase _checkTicketUseCase;
 
-  StreamSubscription<DrawResult?>? _latestDrawSubscription;
+  StreamSubscription<List<DrawResult>>? _allDrawsSubscription;
   StreamSubscription<List<Ticket>>? _ticketsSubscription;
   StreamSubscription<List<FavoriteGame>>? _favoritesSubscription;
 
-  DrawResult? _latestDraw;
+  LotteryGameType _activeGameType;
+  Map<LotteryGameType, DrawResult> _latestDrawsByGameType = const {};
   List<TicketContestCheckResult> _latestContestResults = const [];
   List<Ticket> _tickets = const [];
   List<FavoriteGame> _favorites = const [];
@@ -80,7 +90,15 @@ class DashboardViewModel extends ChangeNotifier {
   SyncDrawOutcome? _lastSyncOutcome;
   bool _disposed = false;
 
-  DrawResult? get latestDraw => _latestDraw;
+  LotteryGameType get activeGameType => _activeGameType;
+
+  Map<LotteryGameType, DrawResult> get latestDrawsByGameType =>
+      _latestDrawsByGameType;
+
+  DrawResult? get latestDraw => _latestDrawsByGameType[_activeGameType];
+
+  DrawResult? latestDrawFor(LotteryGameType gameType) =>
+      _latestDrawsByGameType[gameType];
 
   List<TicketContestCheckResult> get latestContestResults =>
       _latestContestResults;
@@ -99,10 +117,24 @@ class DashboardViewModel extends ChangeNotifier {
       _lastSyncOutcome?.replacedManualDraw == true &&
       (_lastSyncOutcome?.diff?.hasDivergence ?? false);
 
-  int get suggestedNextContest => (_latestDraw?.contestNumber ?? 0) + 1;
+  int get suggestedNextContest => suggestedNextContestFor(_activeGameType);
 
-  /// Sincroniza o último resultado oficial via API pública e atualiza o banco.
-  Future<void> syncLatest() async {
+  int suggestedNextContestFor(LotteryGameType gameType) =>
+      (_latestDrawsByGameType[gameType]?.contestNumber ?? 0) + 1;
+
+  /// Atualiza a modalidade ativa exibida como destaque em [latestDraw].
+  void setActiveGameType(LotteryGameType gameType) {
+    if (_activeGameType == gameType) return;
+    _activeGameType = gameType;
+    _recomputeLatestResults();
+    _safeNotify();
+  }
+
+  /// Sincroniza o último resultado oficial da modalidade ativa via API pública.
+  Future<void> syncLatest() => syncLatestFor(_activeGameType);
+
+  /// Sincroniza o último resultado oficial de [gameType] via API pública e atualiza o banco.
+  Future<void> syncLatestFor(LotteryGameType gameType) async {
     if (_isSyncing) return;
 
     _isSyncing = true;
@@ -110,11 +142,15 @@ class DashboardViewModel extends ChangeNotifier {
     _safeNotify();
 
     try {
-      final outcome = await _drawRepository.syncLatestDraw();
+      final outcome = await _drawRepository.syncLatestDraw(gameType: gameType);
       _lastSyncOutcome = outcome;
-      if (_latestDraw == null ||
-          outcome.draw.contestNumber >= _latestDraw!.contestNumber) {
-        _latestDraw = outcome.draw;
+      final current = _latestDrawsByGameType[gameType];
+      if (current == null ||
+          outcome.draw.contestNumber >= current.contestNumber) {
+        _latestDrawsByGameType = Map.unmodifiable({
+          ..._latestDrawsByGameType,
+          gameType: outcome.draw,
+        });
         _recomputeLatestResults();
       }
     } catch (error) {
@@ -125,15 +161,82 @@ class DashboardViewModel extends ChangeNotifier {
     }
   }
 
+  /// Sincroniza o último resultado oficial de todas as modalidades suportadas.
+  Future<void> syncAllLatest() async {
+    if (_isSyncing) return;
+
+    _isSyncing = true;
+    _errorMessage = null;
+    _safeNotify();
+
+    final syncedDraws = <LotteryGameType, DrawResult>{};
+    final errors = <String>[];
+    SyncDrawOutcome? divergentOutcome;
+    SyncDrawOutcome? activeOutcome;
+    SyncDrawOutcome? lastOutcome;
+
+    try {
+      for (final gameType in LotteryGameType.values) {
+        try {
+          final outcome = await _drawRepository.syncLatestDraw(
+            gameType: gameType,
+          );
+          syncedDraws[gameType] = outcome.draw;
+          if (outcome.replacedManualDraw &&
+              (outcome.diff?.hasDivergence ?? false)) {
+            divergentOutcome ??= outcome;
+          }
+          if (gameType == _activeGameType) {
+            activeOutcome = outcome;
+          }
+          lastOutcome = outcome;
+        } catch (error) {
+          errors.add('${gameType.spec.displayName}: $error');
+        }
+      }
+
+      final merged = Map<LotteryGameType, DrawResult>.from(
+        _latestDrawsByGameType,
+      );
+      for (final entry in syncedDraws.entries) {
+        final current = merged[entry.key];
+        if (current == null ||
+            entry.value.contestNumber >= current.contestNumber) {
+          merged[entry.key] = entry.value;
+        }
+      }
+
+      _latestDrawsByGameType = Map.unmodifiable(merged);
+      _lastSyncOutcome = divergentOutcome ?? activeOutcome ?? lastOutcome;
+      _recomputeLatestResults();
+
+      if (errors.isNotEmpty) {
+        _errorMessage =
+            'Não foi possível sincronizar todas as modalidades (${errors.join('; ')})';
+      }
+    } finally {
+      _isSyncing = false;
+      _safeNotify();
+    }
+  }
+
   /// Simula um sorteio contra bilhetes ativos e favoritos sem gravar no banco.
-  SimulationResult simulateNumbers(List<int> drawnNumbers) {
+  SimulationResult simulateNumbers(
+    List<int> drawnNumbers, {
+    LotteryGameType gameType = LotteryGameType.megaSena,
+    List<int>? secondaryNumbers,
+  }) {
     final ticketResults = _checkTicketUseCase.simulateDrawAgainstTickets(
       drawnNumbers: drawnNumbers,
       tickets: _tickets,
+      gameType: gameType,
+      secondaryNumbers: secondaryNumbers,
     );
     final favoriteResults = _checkTicketUseCase.simulateDrawAgainstFavorites(
       drawnNumbers: drawnNumbers,
       favorites: _favorites,
+      gameType: gameType,
+      secondaryNumbers: secondaryNumbers,
     );
     return (tickets: ticketResults, favorites: favoriteResults);
   }
@@ -146,19 +249,28 @@ class DashboardViewModel extends ChangeNotifier {
     double? senaPrize,
     double? quinaPrize,
     double? quadraPrize,
+    LotteryGameType gameType = LotteryGameType.megaSena,
+    List<int>? secondaryNumbers,
+    List<PrizeTierResult>? prizeTiers,
+    List<PrizeTierResult>? secondaryPrizeTiers,
   }) async {
     _errorMessage = null;
     try {
       final manualDraw = DrawResult.manualProvisional(
         contestNumber: contestNumber,
         numbers: numbers,
+        gameType: gameType,
+        secondaryNumbers: secondaryNumbers,
         drawDate: drawDate ?? DateTime.now(),
         senaPrize: senaPrize,
         quinaPrize: quinaPrize,
         quadraPrize: quadraPrize,
+        prizeTiers: prizeTiers,
+        secondaryPrizeTiers: secondaryPrizeTiers,
       );
       await _drawRepository.saveManualDraw(manualDraw);
-      if (_lastSyncOutcome?.draw.contestNumber == contestNumber) {
+      if (_lastSyncOutcome?.draw.gameType == gameType &&
+          _lastSyncOutcome?.draw.contestNumber == contestNumber) {
         _lastSyncOutcome = null;
       }
       _safeNotify();
@@ -177,23 +289,24 @@ class DashboardViewModel extends ChangeNotifier {
   }
 
   void _recomputeLatestResults() {
-    final draw = _latestDraw;
-    if (draw == null) {
+    if (_latestDrawsByGameType.isEmpty) {
       _latestContestResults = const [];
       return;
     }
 
-    _latestContestResults = List.unmodifiable(
-      _tickets
-          .where((ticket) => ticket.coversContest(draw.contestNumber))
-          .map(
-            (ticket) => _checkTicketUseCase.checkTicketAgainstDraw(
-              ticket: ticket,
-              draw: draw,
-            ),
-          )
-          .toList(growable: false),
-    );
+    final results = <TicketContestCheckResult>[];
+    for (final ticket in _tickets) {
+      final draw = _latestDrawsByGameType[ticket.gameType];
+      if (draw == null) continue;
+      if (!ticket.coversContest(draw.contestNumber)) continue;
+      results.add(
+        _checkTicketUseCase.checkTicketAgainstDraw(
+          ticket: ticket,
+          draw: draw,
+        ),
+      );
+    }
+    _latestContestResults = List.unmodifiable(results);
   }
 
   void _safeNotify() {
@@ -205,7 +318,7 @@ class DashboardViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _latestDrawSubscription?.cancel();
+    _allDrawsSubscription?.cancel();
     _ticketsSubscription?.cancel();
     _favoritesSubscription?.cancel();
     super.dispose();

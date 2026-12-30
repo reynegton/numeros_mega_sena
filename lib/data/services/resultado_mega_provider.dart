@@ -1,6 +1,7 @@
 import 'package:http/http.dart' as http;
 
 import '../../domain/models/draw_result.dart';
+import '../../domain/models/lottery_game_type.dart';
 import 'lottery_api_provider.dart';
 
 /// Provedor de fallback e histórico compacto via `resultadomega.com.br`.
@@ -21,7 +22,14 @@ class ResultadoMegaProvider implements LotteryApiProvider {
   String get name => 'ResultadoMega';
 
   @override
-  Future<DrawResult> fetchLatest() async {
+  Future<DrawResult> fetchLatest({
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) async {
+    if (gameType != LotteryGameType.megaSena) {
+      throw UnsupportedError(
+        'ResultadoMegaProvider suporta apenas Mega-Sena.',
+      );
+    }
     final uri = Uri.parse(latestUrl);
     final response = await getLotteryResponse(
       _client,
@@ -34,7 +42,15 @@ class ResultadoMegaProvider implements LotteryApiProvider {
   }
 
   @override
-  Future<DrawResult> fetchByContest(int contestNumber) {
+  Future<DrawResult> fetchByContest(
+    int contestNumber, {
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) {
+    if (gameType != LotteryGameType.megaSena) {
+      throw UnsupportedError(
+        'ResultadoMegaProvider suporta apenas Mega-Sena.',
+      );
+    }
     throw UnsupportedError(
       'ResultadoMega não suporta consulta por concurso específico ($contestNumber).',
     );

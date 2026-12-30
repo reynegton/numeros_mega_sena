@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mega_sena_conferencia/data/services/backup_service.dart';
 import 'package:mega_sena_conferencia/domain/models/draw_result.dart';
 import 'package:mega_sena_conferencia/domain/models/favorite_game.dart';
+import 'package:mega_sena_conferencia/domain/models/lottery_game_type.dart';
 import 'package:mega_sena_conferencia/domain/models/ticket.dart';
 
 void main() {
@@ -107,7 +108,7 @@ void main() {
           exportedAt: exportedAt,
         );
 
-        expect(json, contains('\n  "schemaVersion": 1,'));
+        expect(json, contains('\n  "schemaVersion": 2,'));
 
         final snapshot = service.importFromJson(json);
 
@@ -211,6 +212,181 @@ void main() {
             'id': 'fav-invalido',
             'name': 'Inválido',
             'numbers': [1, 2, 3, 4, 5, 61],
+            'createdAt': DateTime.utc(2026, 12, 28).toIso8601String(),
+          },
+        ],
+        'manualDraws': [],
+        'settings': {},
+      });
+
+      expect(
+        () => service.importFromJson(payload),
+        throwsA(isA<BackupFormatException>()),
+      );
+    });
+
+    test(
+      'faz round-trip v2 com múltiplas modalidades, secondaryNumbers e prizeTiers',
+      () {
+        final exportedAt = DateTime.utc(2026, 12, 29, 10, 0);
+        final lotofacilNumbers = List<int>.generate(15, (i) => i + 1);
+        final tickets = <Ticket>[
+          Ticket(
+            id: 't-loto',
+            gameType: LotteryGameType.lotofacil,
+            title: 'Lotofácil Bolão',
+            startContest: 3200,
+            games: [
+              TicketGame(
+                id: 'g-loto',
+                numbers: lotofacilNumbers,
+                gameType: LotteryGameType.lotofacil,
+              ),
+            ],
+            amountPaid: 3.5,
+            createdAt: DateTime.utc(2026, 12, 29, 9, 0),
+          ),
+        ];
+        final favorites = <FavoriteGame>[
+          FavoriteGame(
+            id: 'fav-quina',
+            name: 'Quina Favorita',
+            numbers: [5, 10, 15, 20, 25],
+            createdAt: DateTime.utc(2026, 12, 29, 9, 5),
+            gameType: LotteryGameType.quina,
+          ),
+        ];
+        final manualDraws = <DrawResult>[
+          DrawResult.manualProvisional(
+            contestNumber: 2700,
+            gameType: LotteryGameType.duplaSena,
+            numbers: [1, 2, 3, 4, 5, 6],
+            secondaryNumbers: [10, 20, 30, 40, 45, 50],
+            prizeTiers: const [
+              PrizeTierResult(
+                tier: 1,
+                hitCount: 6,
+                label: 'Sena',
+                winners: 1,
+                prize: 1000000.0,
+              ),
+            ],
+            secondaryPrizeTiers: const [
+              PrizeTierResult(
+                tier: 2,
+                hitCount: 5,
+                label: 'Quina',
+                winners: 5,
+                prize: 4000.0,
+              ),
+            ],
+          ),
+        ];
+
+        final json = service.exportToJson(
+          tickets: tickets,
+          favorites: favorites,
+          manualDraws: manualDraws,
+          settings: const {'active_lottery_type': 'lotofacil'},
+          exportedAt: exportedAt,
+        );
+
+        final snapshot = service.importFromJson(json);
+        expect(snapshot.schemaVersion, 2);
+        expect(snapshot.tickets.single.gameType, LotteryGameType.lotofacil);
+        expect(
+          snapshot.tickets.single.games.single.gameType,
+          LotteryGameType.lotofacil,
+        );
+        expect(snapshot.favorites.single.gameType, LotteryGameType.quina);
+        expect(
+          snapshot.manualDraws.single.gameType,
+          LotteryGameType.duplaSena,
+        );
+        expect(
+          snapshot.manualDraws.single.secondaryNumbers,
+          [10, 20, 30, 40, 45, 50],
+        );
+        expect(snapshot.manualDraws.single.prizeTiers!.single.prize, 1000000.0);
+        expect(
+          snapshot.manualDraws.single.secondaryPrizeTiers!.single.label,
+          'Quina',
+        );
+      },
+    );
+
+    test(
+      'importa backup schemaVersion 1 legado assumindo Mega-Sena quando gameType está ausente',
+      () {
+        final legacyV1Json = jsonEncode({
+          'schemaVersion': 1,
+          'exportedAt': DateTime.utc(2026, 1, 1).toIso8601String(),
+          'tickets': [
+            {
+              'id': 'legacy-t1',
+              'title': 'Bilhete v1',
+              'startContest': 2800,
+              'contestCount': 1,
+              'games': [
+                {
+                  'id': 'legacy-g1',
+                  'numbers': [1, 2, 3, 4, 5, 6],
+                  'label': 'Principal',
+                },
+              ],
+              'isBolao': false,
+              'totalShares': 1,
+              'myShares': 1,
+              'amountPaid': 6.0,
+              'createdAt': DateTime.utc(2026, 1, 1).toIso8601String(),
+            },
+          ],
+          'favorites': [
+            {
+              'id': 'legacy-f1',
+              'name': 'Favorito v1',
+              'numbers': [7, 8, 9, 10, 11, 12],
+              'createdAt': DateTime.utc(2026, 1, 1).toIso8601String(),
+            },
+          ],
+          'manualDraws': [
+            {
+              'contestNumber': 2800,
+              'numbers': [1, 2, 3, 4, 5, 6],
+              'source': 'manual',
+              'isSimulation': false,
+              'senaPrize': 10000000.0,
+            },
+          ],
+          'settings': {
+            'simple_bet_price': '6.0',
+          },
+        });
+
+        final snapshot = service.importFromJson(legacyV1Json);
+        expect(snapshot.schemaVersion, 1);
+        expect(snapshot.tickets.single.gameType, LotteryGameType.megaSena);
+        expect(
+          snapshot.tickets.single.games.single.gameType,
+          LotteryGameType.megaSena,
+        );
+        expect(snapshot.favorites.single.gameType, LotteryGameType.megaSena);
+        expect(snapshot.manualDraws.single.gameType, LotteryGameType.megaSena);
+        expect(snapshot.manualDraws.single.senaPrize, 10000000.0);
+      },
+    );
+
+    test('lança BackupFormatException para gameType desconhecido', () {
+      final payload = jsonEncode({
+        'schemaVersion': 2,
+        'exportedAt': DateTime.utc(2026, 12, 28).toIso8601String(),
+        'tickets': [],
+        'favorites': [
+          {
+            'id': 'fav-unknown',
+            'gameType': 'loteria_inexistente',
+            'name': 'Desconhecida',
+            'numbers': [1, 2, 3, 4, 5, 6],
             'createdAt': DateTime.utc(2026, 12, 28).toIso8601String(),
           },
         ],

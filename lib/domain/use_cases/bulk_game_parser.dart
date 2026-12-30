@@ -1,14 +1,18 @@
+import '../models/lottery_game_type.dart';
+
 /// Uma linha válida de aposta extraída pelo parser em lote.
 class ParsedGameLine {
   ParsedGameLine({
     required this.lineNumber,
     required List<int> numbers,
     this.label,
+    this.gameType = LotteryGameType.megaSena,
   }) : numbers = List.unmodifiable(numbers);
 
   final int lineNumber;
   final List<int> numbers;
   final String? label;
+  final LotteryGameType gameType;
 }
 
 /// Erro de validação encontrado em uma linha específica do texto colado.
@@ -50,7 +54,14 @@ class BulkGameParser {
   static final RegExp _tokenSeparatorPattern = RegExp(r'[\s,;|/\t]+');
   static final RegExp _digitsOnlyPattern = RegExp(r'^\d+$');
 
-  BulkParseResult parse(String input) {
+  BulkParseResult parse(
+    String input, {
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) {
+    final spec = gameType.spec;
+    final minBallFormatted = spec.minBall.toString().padLeft(2, '0');
+    final maxBallFormatted = spec.maxBall.toString().padLeft(2, '0');
+
     final validGames = <ParsedGameLine>[];
     final errors = <BulkParseError>[];
 
@@ -111,13 +122,15 @@ class BulkGameParser {
 
       for (final token in tokens) {
         if (!_digitsOnlyPattern.hasMatch(token)) {
-          errorMessage = 'Valor inválido: "$token". Informe apenas números de 01 a 60.';
+          errorMessage =
+              'Valor inválido: "$token". Informe apenas números de $minBallFormatted a $maxBallFormatted.';
           break;
         }
 
         final number = int.parse(token);
-        if (number < 1 || number > 60) {
-          errorMessage = 'Dezena fora do intervalo permitido (01 a 60): "$token".';
+        if (!spec.isValidBall(number)) {
+          errorMessage =
+              'Dezena fora do intervalo permitido ($minBallFormatted a $maxBallFormatted): "$token".';
           break;
         }
 
@@ -141,25 +154,38 @@ class BulkGameParser {
         continue;
       }
 
-      if (parsedNumbers.length < 6) {
+      if (spec.minBetNumbers == spec.maxBetNumbers &&
+          parsedNumbers.length != spec.minBetNumbers) {
         errors.add(
           BulkParseError(
             lineNumber: lineNumber,
             rawLine: rawLine,
             message:
-                'A aposta deve ter no mínimo 6 dezenas (encontradas ${parsedNumbers.length}).',
+                'A aposta de ${spec.displayName} deve ter exatamente ${spec.minBetNumbers} dezenas (encontradas ${parsedNumbers.length}).',
           ),
         );
         continue;
       }
 
-      if (parsedNumbers.length > 20) {
+      if (parsedNumbers.length < spec.minBetNumbers) {
         errors.add(
           BulkParseError(
             lineNumber: lineNumber,
             rawLine: rawLine,
             message:
-                'A aposta deve ter no máximo 20 dezenas (encontradas ${parsedNumbers.length}).',
+                'A aposta deve ter no mínimo ${spec.minBetNumbers} dezenas (encontradas ${parsedNumbers.length}).',
+          ),
+        );
+        continue;
+      }
+
+      if (parsedNumbers.length > spec.maxBetNumbers) {
+        errors.add(
+          BulkParseError(
+            lineNumber: lineNumber,
+            rawLine: rawLine,
+            message:
+                'A aposta deve ter no máximo ${spec.maxBetNumbers} dezenas (encontradas ${parsedNumbers.length}).',
           ),
         );
         continue;
@@ -171,6 +197,7 @@ class BulkGameParser {
           lineNumber: lineNumber,
           numbers: parsedNumbers,
           label: label,
+          gameType: gameType,
         ),
       );
     }

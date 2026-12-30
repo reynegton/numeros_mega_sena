@@ -10,6 +10,7 @@ import '../../../../data/repositories/ticket_repository.dart';
 import '../../../../domain/models/check_result.dart';
 import '../../../../domain/models/draw_result.dart';
 import '../../../../domain/models/favorite_game.dart';
+import '../../../../domain/models/lottery_game_type.dart';
 import '../../../../domain/models/ticket.dart';
 import '../../../../domain/use_cases/check_ticket_use_case.dart';
 import '../../../../domain/use_cases/prize_calculator.dart';
@@ -24,10 +25,11 @@ class FavoritesViewModel extends ChangeNotifier {
     this._checkTicketUseCase = const CheckTicketUseCase(),
     this._prizeCalculator = const PrizeCalculator(),
     this._uuid = const Uuid(),
-  }) {
+    LotteryGameType? initialGameTypeFilter,
+  }) : _activeGameTypeFilter = initialGameTypeFilter {
     _favoritesSubscription = _favoriteRepository.watchAllFavorites().listen(
       (items) {
-        _favorites = items;
+        _favorites = List.unmodifiable(items);
         _notifySafely();
       },
       onError: (Object error) {
@@ -36,9 +38,16 @@ class FavoritesViewModel extends ChangeNotifier {
       },
     );
 
-    _latestDrawSubscription = _drawRepository.watchLatestDraw().listen(
-      (draw) {
-        _latestDraw = draw;
+    _drawsSubscription = _drawRepository.watchAllDraws().listen(
+      (draws) {
+        final latestByType = <LotteryGameType, DrawResult>{};
+        for (final draw in draws) {
+          final existing = latestByType[draw.gameType];
+          if (existing == null || draw.contestNumber > existing.contestNumber) {
+            latestByType[draw.gameType] = draw;
+          }
+        }
+        _latestDrawsByGameType = Map.unmodifiable(latestByType);
         _notifySafely();
       },
       onError: (Object error) {
@@ -47,11 +56,11 @@ class FavoritesViewModel extends ChangeNotifier {
       },
     );
 
-    _simpleBetPriceSubscription = _settingsRepository
-        .watchSimpleBetPrice()
+    _simpleBetPricesSubscription = _settingsRepository
+        .watchAllSimpleBetPrices()
         .listen(
-          (price) {
-            _simpleBetPrice = price;
+          (prices) {
+            _simpleBetPrices = Map.unmodifiable(prices);
             _notifySafely();
           },
           onError: (Object error) {
@@ -70,32 +79,90 @@ class FavoritesViewModel extends ChangeNotifier {
   final Uuid _uuid;
 
   StreamSubscription<List<FavoriteGame>>? _favoritesSubscription;
-  StreamSubscription<DrawResult?>? _latestDrawSubscription;
-  StreamSubscription<double>? _simpleBetPriceSubscription;
+  StreamSubscription<List<DrawResult>>? _drawsSubscription;
+  StreamSubscription<Map<LotteryGameType, double>>? _simpleBetPricesSubscription;
 
   bool _disposed = false;
   List<FavoriteGame> _favorites = const [];
-  DrawResult? _latestDraw;
-  double _simpleBetPrice = PrizeCalculator.defaultSimpleBetPrice;
+  LotteryGameType? _activeGameTypeFilter;
+  Map<LotteryGameType, DrawResult> _latestDrawsByGameType = const {};
+  Map<LotteryGameType, double> _simpleBetPrices =
+      Map<LotteryGameType, double>.unmodifiable({
+        for (final gameType in LotteryGameType.values)
+          gameType: gameType.spec.defaultSimpleBetPrice,
+      });
   String? _errorMessage;
 
-  List<FavoriteGame> get favorites => _favorites;
-  DrawResult? get latestDraw => _latestDraw;
-  double get simpleBetPrice => _simpleBetPrice;
+  /// Lista completa de favoritos persistidos, sem filtro de modalidade.
+  List<FavoriteGame> get allFavorites => _favorites;
+
+  /// Lista de favoritos filtrada por [activeGameTypeFilter].
+  List<FavoriteGame> get filteredFavorites {
+    if (_activeGameTypeFilter == null) return _favorites;
+    return List.unmodifiable(
+      _favorites.where((f) => f.gameType == _activeGameTypeFilter),
+    );
+  }
+
+  /// Lista de favoritos exibida (respeitando [activeGameTypeFilter]).
+  List<FavoriteGame> get favorites => filteredFavorites;
+
+  /// Filtro de modalidade de loteria ativo (`null` = Todas).
+  LotteryGameType? get activeGameTypeFilter => _activeGameTypeFilter;
+
+  /// Mapa com o último sorteio conhecido para cada modalidade.
+  Map<LotteryGameType, DrawResult> get latestDrawsByGameType =>
+      _latestDrawsByGameType;
+
+  /// Último sorteio conhecido da modalidade filtrada (ou Mega-Sena).
+  DrawResult? get latestDraw =>
+      _latestDrawsByGameType[_activeGameTypeFilter ?? LotteryGameType.megaSena];
+
+  /// Último sorteio conhecido para [gameType].
+  DrawResult? latestDrawFor(LotteryGameType gameType) =>
+      _latestDrawsByGameType[gameType];
+
+  /// Mapa com os preços da aposta simples configurados por modalidade.
+  Map<LotteryGameType, double> get simpleBetPrices => _simpleBetPrices;
+
+  /// Preço da aposta simples configurado para [gameType].
+  double simpleBetPriceFor(LotteryGameType gameType) =>
+      _simpleBetPrices[gameType] ?? gameType.spec.defaultSimpleBetPrice;
+
+  /// Preço da aposta simples da modalidade filtrada (ou Mega-Sena).
+  double get simpleBetPrice =>
+      simpleBetPriceFor(_activeGameTypeFilter ?? LotteryGameType.megaSena);
+
   String? get errorMessage => _errorMessage;
 
-  /// Número sugerido para o próximo concurso baseado no último sorteio conhecido.
-  int get suggestedNextContest {
-    final latest = _latestDraw;
+  /// Altera o filtro de modalidade (`null` = Todas) e notifica os ouvintes.
+  void setGameTypeFilter(LotteryGameType? gameType) {
+    if (_activeGameTypeFilter == gameType) return;
+    _activeGameTypeFilter = gameType;
+    _notifySafely();
+  }
+
+  /// Número sugerido para o próximo concurso baseado no último sorteio da modalidade filtrada (ou Mega-Sena).
+  int get suggestedNextContest =>
+      suggestedNextContestFor(_activeGameTypeFilter ?? LotteryGameType.megaSena);
+
+  /// Número sugerido para o próximo concurso de [gameType].
+  int suggestedNextContestFor(LotteryGameType gameType) {
+    final latest = _latestDrawsByGameType[gameType];
     if (latest == null) return 1;
-    return latest.nextContestNumber ?? (latest.contestNumber + 1);
+    final nextFromApi = latest.nextContestNumber;
+    if (nextFromApi != null && nextFromApi > latest.contestNumber) {
+      return nextFromApi;
+    }
+    return latest.contestNumber + 1;
   }
 
   /// Calcula o custo teórico para apostar um favorito por [contestCount] concurso(s).
   double calculateCost(FavoriteGame favorite, {int contestCount = 1}) {
     return _prizeCalculator.calculateGameCost(
           favorite.numbers.length,
-          simpleBetPrice: _simpleBetPrice,
+          simpleBetPrice: simpleBetPriceFor(favorite.gameType),
+          gameType: favorite.gameType,
         ) *
         contestCount;
   }
@@ -124,7 +191,7 @@ class FavoritesViewModel extends ChangeNotifier {
     }
   }
 
-  /// Converte um jogo favorito em bilhete real para o próximo concurso sugerido.
+  /// Converte um jogo favorito em bilhete real para o próximo concurso sugerido da sua modalidade.
   Future<Ticket> betFavoriteOnNextContest(
     FavoriteGame favorite, {
     int contestCount = 1,
@@ -138,7 +205,7 @@ class FavoritesViewModel extends ChangeNotifier {
     final ticket = favorite.toTicket(
       ticketId: _uuid.v4(),
       gameId: _uuid.v4(),
-      startContest: suggestedNextContest,
+      startContest: suggestedNextContestFor(favorite.gameType),
       contestCount: contestCount,
       amountPaid: amountPaid,
     );
@@ -153,9 +220,9 @@ class FavoritesViewModel extends ChangeNotifier {
     }
   }
 
-  /// Confere um jogo favorito contra o último concurso disponível, se houver.
+  /// Confere um jogo favorito contra o último concurso disponível da sua modalidade.
   GameCheckResult? checkAgainstLatest(FavoriteGame favorite) {
-    final latest = _latestDraw;
+    final latest = _latestDrawsByGameType[favorite.gameType];
     if (latest == null) return null;
 
     return _checkTicketUseCase.checkGame(
@@ -163,6 +230,7 @@ class FavoritesViewModel extends ChangeNotifier {
         id: favorite.id,
         numbers: favorite.numbers,
         label: favorite.name,
+        gameType: favorite.gameType,
       ),
       draw: latest,
     );
@@ -178,8 +246,8 @@ class FavoritesViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _favoritesSubscription?.cancel();
-    _latestDrawSubscription?.cancel();
-    _simpleBetPriceSubscription?.cancel();
+    _drawsSubscription?.cancel();
+    _simpleBetPricesSubscription?.cancel();
     super.dispose();
   }
 }

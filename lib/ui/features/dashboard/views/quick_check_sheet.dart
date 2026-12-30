@@ -1,14 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/check_result.dart';
+import '../../../../domain/models/draw_result.dart';
+import '../../../../domain/models/lottery_game_type.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_banner.dart';
+import '../../../core/widgets/lottery_selector.dart';
 import '../../../core/widgets/volante_grid.dart';
 import '../view_models/dashboard_view_model.dart';
 
 enum QuickCheckMode { simulate, manual }
 
-/// Modal/sheet do "Modo Ansiedade": permite simular 6 dezenas sem salvar
+/// Modal/sheet do "Modo Ansiedade": permite simular dezenas sem salvar
 /// ou registrar um resultado manual provisório antes da API oficial atualizar.
 class QuickCheckSheet extends StatefulWidget {
   const QuickCheckSheet({super.key, required this.viewModel});
@@ -35,7 +38,9 @@ class QuickCheckSheet extends StatefulWidget {
 
 class _QuickCheckSheetState extends State<QuickCheckSheet> {
   QuickCheckMode _mode = QuickCheckMode.simulate;
+  late LotteryGameType _selectedGameType;
   List<int> _selectedNumbers = const [];
+  List<int> _secondaryNumbers = const [];
   bool _isSaving = false;
   String? _validationError;
 
@@ -43,12 +48,16 @@ class _QuickCheckSheetState extends State<QuickCheckSheet> {
   late final TextEditingController _senaPrizeController;
   late final TextEditingController _quinaPrizeController;
   late final TextEditingController _quadraPrizeController;
+  final Map<String, TextEditingController> _dynamicTierControllers = {};
 
   @override
   void initState() {
     super.initState();
+    _selectedGameType = widget.viewModel.activeGameType;
     _contestController = TextEditingController(
-      text: widget.viewModel.suggestedNextContest.toString(),
+      text: widget.viewModel
+          .suggestedNextContestFor(_selectedGameType)
+          .toString(),
     );
     _senaPrizeController = TextEditingController();
     _quinaPrizeController = TextEditingController();
@@ -61,7 +70,34 @@ class _QuickCheckSheetState extends State<QuickCheckSheet> {
     _senaPrizeController.dispose();
     _quinaPrizeController.dispose();
     _quadraPrizeController.dispose();
+    for (final controller in _dynamicTierControllers.values) {
+      controller.dispose();
+    }
     super.dispose();
+  }
+
+  TextEditingController _controllerForDynamicTier(
+    LotteryGameType gameType,
+    PrizeTierSpec tier,
+  ) {
+    final key = '${gameType.apiSlug}_${tier.tier}';
+    return _dynamicTierControllers.putIfAbsent(
+      key,
+      TextEditingController.new,
+    );
+  }
+
+  void _onGameTypeChanged(LotteryGameType next) {
+    if (next == _selectedGameType) return;
+    setState(() {
+      _selectedGameType = next;
+      _selectedNumbers = const [];
+      _secondaryNumbers = const [];
+      _validationError = null;
+      _contestController.text = widget.viewModel
+          .suggestedNextContestFor(next)
+          .toString();
+    });
   }
 
   double? _parseOptionalCurrency(String raw) {
@@ -78,9 +114,21 @@ class _QuickCheckSheetState extends State<QuickCheckSheet> {
   }
 
   Future<void> _saveManual() async {
-    if (_selectedNumbers.length != 6) {
+    final spec = _selectedGameType.spec;
+    if (_selectedNumbers.length != spec.drawnCount) {
       setState(() {
-        _validationError = 'Selecione exatamente 6 dezenas.';
+        _validationError =
+            'Selecione exatamente ${spec.drawnCount} dezenas.';
+      });
+      return;
+    }
+
+    if (spec.hasSecondaryDraw &&
+        _secondaryNumbers.isNotEmpty &&
+        _secondaryNumbers.length != spec.drawnCount) {
+      setState(() {
+        _validationError =
+            'Selecione exatamente ${spec.drawnCount} dezenas no 2º sorteio (ou deixe vazio).';
       });
       return;
     }
@@ -93,20 +141,55 @@ class _QuickCheckSheetState extends State<QuickCheckSheet> {
       return;
     }
 
-    final senaPrize = _parseOptionalCurrency(_senaPrizeController.text);
-    final quinaPrize = _parseOptionalCurrency(_quinaPrizeController.text);
-    final quadraPrize = _parseOptionalCurrency(_quadraPrizeController.text);
+    double? senaPrize;
+    double? quinaPrize;
+    double? quadraPrize;
+    List<PrizeTierResult>? dynamicPrizeTiers;
 
-    if ((_senaPrizeController.text.trim().isNotEmpty &&
-            (senaPrize == null || senaPrize < 0)) ||
-        (_quinaPrizeController.text.trim().isNotEmpty &&
-            (quinaPrize == null || quinaPrize < 0)) ||
-        (_quadraPrizeController.text.trim().isNotEmpty &&
-            (quadraPrize == null || quadraPrize < 0))) {
-      setState(() {
-        _validationError = 'Verifique os valores opcionais de rateio.';
-      });
-      return;
+    if (_selectedGameType == LotteryGameType.megaSena) {
+      senaPrize = _parseOptionalCurrency(_senaPrizeController.text);
+      quinaPrize = _parseOptionalCurrency(_quinaPrizeController.text);
+      quadraPrize = _parseOptionalCurrency(_quadraPrizeController.text);
+
+      if ((_senaPrizeController.text.trim().isNotEmpty &&
+              (senaPrize == null || senaPrize < 0)) ||
+          (_quinaPrizeController.text.trim().isNotEmpty &&
+              (quinaPrize == null || quinaPrize < 0)) ||
+          (_quadraPrizeController.text.trim().isNotEmpty &&
+              (quadraPrize == null || quadraPrize < 0))) {
+        setState(() {
+          _validationError = 'Verifique os valores opcionais de rateio.';
+        });
+        return;
+      }
+    } else {
+      final parsedTiers = <PrizeTierResult>[];
+      for (final tier in spec.prizeTiers) {
+        final rawText = _controllerForDynamicTier(
+          _selectedGameType,
+          tier,
+        ).text;
+        final parsed = _parseOptionalCurrency(rawText);
+        if (rawText.trim().isNotEmpty && (parsed == null || parsed < 0)) {
+          setState(() {
+            _validationError = 'Verifique os valores opcionais de rateio.';
+          });
+          return;
+        }
+        if (parsed != null) {
+          parsedTiers.add(
+            PrizeTierResult(
+              tier: tier.tier,
+              hitCount: tier.hitCount,
+              label: tier.label,
+              prize: parsed,
+            ),
+          );
+        }
+      }
+      if (parsedTiers.isNotEmpty) {
+        dynamicPrizeTiers = parsedTiers;
+      }
     }
 
     setState(() {
@@ -118,9 +201,16 @@ class _QuickCheckSheetState extends State<QuickCheckSheet> {
       await widget.viewModel.saveManualProvisional(
         contestNumber: contestNumber,
         numbers: _selectedNumbers,
+        gameType: _selectedGameType,
+        secondaryNumbers:
+            spec.hasSecondaryDraw &&
+                _secondaryNumbers.length == spec.drawnCount
+            ? _secondaryNumbers
+            : null,
         senaPrize: senaPrize,
         quinaPrize: quinaPrize,
         quadraPrize: quadraPrize,
+        prizeTiers: dynamicPrizeTiers,
       );
       if (!mounted) return;
       Navigator.of(context).pop(true);
@@ -138,10 +228,25 @@ class _QuickCheckSheetState extends State<QuickCheckSheet> {
     final theme = Theme.of(context);
     final colors = AppColors.of(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final spec = _selectedGameType.spec;
+
+    final hasValidPrimary = _selectedNumbers.length == spec.drawnCount;
+    final hasValidSecondary =
+        !spec.hasSecondaryDraw ||
+        _secondaryNumbers.isEmpty ||
+        _secondaryNumbers.length == spec.drawnCount;
 
     final simulation =
-        _mode == QuickCheckMode.simulate && _selectedNumbers.length == 6
-            ? widget.viewModel.simulateNumbers(_selectedNumbers)
+        _mode == QuickCheckMode.simulate && hasValidPrimary && hasValidSecondary
+            ? widget.viewModel.simulateNumbers(
+                _selectedNumbers,
+                gameType: _selectedGameType,
+                secondaryNumbers:
+                    spec.hasSecondaryDraw &&
+                        _secondaryNumbers.length == spec.drawnCount
+                    ? _secondaryNumbers
+                    : null,
+              )
             : null;
 
     return Padding(
@@ -206,6 +311,12 @@ class _QuickCheckSheetState extends State<QuickCheckSheet> {
                   ),
                 ],
               ),
+              const SizedBox(height: AppSpacing.md),
+              LotteryFilterBar.requiredLottery(
+                key: const Key('quick_check_lottery_filter'),
+                selected: _selectedGameType,
+                onSelected: _onGameTypeChanged,
+              ),
               const SizedBox(height: AppSpacing.lg),
               SegmentedButton<QuickCheckMode>(
                 segments: const [
@@ -237,10 +348,13 @@ class _QuickCheckSheetState extends State<QuickCheckSheet> {
                   border: Border.all(color: colors.border),
                 ),
                 child: VolanteGrid(
+                  gameType: _selectedGameType,
                   selectedNumbers: _selectedNumbers.toSet(),
-                  minSelection: 6,
-                  maxSelection: 6,
-                  title: 'Dezenas sorteadas',
+                  minSelection: spec.drawnCount,
+                  maxSelection: spec.drawnCount,
+                  title: spec.hasSecondaryDraw
+                      ? 'Dezenas do 1º sorteio'
+                      : 'Dezenas sorteadas',
                   onChanged: (next) {
                     setState(() {
                       _selectedNumbers = next;
@@ -249,6 +363,31 @@ class _QuickCheckSheetState extends State<QuickCheckSheet> {
                   },
                 ),
               ),
+              if (spec.hasSecondaryDraw) ...[
+                const SizedBox(height: AppSpacing.md),
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  decoration: BoxDecoration(
+                    color: colors.subtleSurface,
+                    borderRadius: BorderRadius.circular(AppRadius.lg),
+                    border: Border.all(color: colors.border),
+                  ),
+                  child: VolanteGrid(
+                    key: const Key('quick_check_secondary_volante'),
+                    gameType: _selectedGameType,
+                    selectedNumbers: _secondaryNumbers.toSet(),
+                    minSelection: spec.drawnCount,
+                    maxSelection: spec.drawnCount,
+                    title: 'Dezenas do 2º sorteio (opcional)',
+                    onChanged: (next) {
+                      setState(() {
+                        _secondaryNumbers = next;
+                        _validationError = null;
+                      });
+                    },
+                  ),
+                ),
+              ],
               const SizedBox(height: AppSpacing.lg),
               if (_validationError != null) ...[
                 AppBanner(
@@ -277,7 +416,7 @@ class _QuickCheckSheetState extends State<QuickCheckSheet> {
                         const SizedBox(width: AppSpacing.md),
                         Expanded(
                           child: Text(
-                            'Selecione 6 dezenas para testar instantaneamente contra seus bilhetes ativos e favoritos.',
+                            'Selecione ${spec.drawnCount} dezenas para testar instantaneamente contra seus bilhetes ativos e favoritos.',
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: colors.textMuted,
                             ),
@@ -287,7 +426,10 @@ class _QuickCheckSheetState extends State<QuickCheckSheet> {
                     ),
                   )
                 else ...[
-                  _SimulationResultsSection(simulation: simulation),
+                  _SimulationResultsSection(
+                    gameType: _selectedGameType,
+                    simulation: simulation,
+                  ),
                   const SizedBox(height: AppSpacing.lg),
                   OutlinedButton.icon(
                     key: const Key('switch_to_manual_button'),
@@ -325,7 +467,9 @@ class _QuickCheckSheetState extends State<QuickCheckSheet> {
                       key: const Key('optional_prize_tile'),
                       title: const Text('Rateio opcional'),
                       subtitle: Text(
-                        'Sena, Quina e Quadra',
+                        _selectedGameType == LotteryGameType.megaSena
+                            ? 'Sena, Quina e Quadra'
+                            : spec.prizeTiers.map((t) => t.label).join(', '),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.textMuted,
                         ),
@@ -336,44 +480,75 @@ class _QuickCheckSheetState extends State<QuickCheckSheet> {
                         AppSpacing.lg,
                         AppSpacing.lg,
                       ),
-                      children: [
-                        const SizedBox(height: AppSpacing.sm),
-                        TextFormField(
-                          key: const Key('manual_sena_prize_field'),
-                          controller: _senaPrizeController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration: const InputDecoration(
-                            labelText: 'Prêmio Sena (R\$)',
-                            hintText: 'Ex.: 15000000,00',
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        TextFormField(
-                          key: const Key('manual_quina_prize_field'),
-                          controller: _quinaPrizeController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration: const InputDecoration(
-                            labelText: 'Prêmio Quina (R\$)',
-                            hintText: 'Ex.: 45000,00',
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        TextFormField(
-                          key: const Key('manual_quadra_prize_field'),
-                          controller: _quadraPrizeController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration: const InputDecoration(
-                            labelText: 'Prêmio Quadra (R\$)',
-                            hintText: 'Ex.: 950,00',
-                          ),
-                        ),
-                      ],
+                      children: _selectedGameType == LotteryGameType.megaSena
+                          ? [
+                              const SizedBox(height: AppSpacing.sm),
+                              TextFormField(
+                                key: const Key('manual_sena_prize_field'),
+                                controller: _senaPrizeController,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                decoration: const InputDecoration(
+                                  labelText: 'Prêmio Sena (R\$)',
+                                  hintText: 'Ex.: 15000000,00',
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              TextFormField(
+                                key: const Key('manual_quina_prize_field'),
+                                controller: _quinaPrizeController,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                decoration: const InputDecoration(
+                                  labelText: 'Prêmio Quina (R\$)',
+                                  hintText: 'Ex.: 45000,00',
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              TextFormField(
+                                key: const Key('manual_quadra_prize_field'),
+                                controller: _quadraPrizeController,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                decoration: const InputDecoration(
+                                  labelText: 'Prêmio Quadra (R\$)',
+                                  hintText: 'Ex.: 950,00',
+                                ),
+                              ),
+                            ]
+                          : [
+                              for (var i = 0; i < spec.prizeTiers.length; i++)
+                                ...[
+                                  SizedBox(
+                                    height: i == 0
+                                        ? AppSpacing.sm
+                                        : AppSpacing.md,
+                                  ),
+                                  TextFormField(
+                                    key: Key(
+                                      'manual_tier_${spec.prizeTiers[i].tier}_prize_field',
+                                    ),
+                                    controller: _controllerForDynamicTier(
+                                      _selectedGameType,
+                                      spec.prizeTiers[i],
+                                    ),
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                          decimal: true,
+                                        ),
+                                    decoration: InputDecoration(
+                                      labelText:
+                                          'Prêmio ${spec.prizeTiers[i].label} (R\$)',
+                                    ),
+                                  ),
+                                ],
+                            ],
                     ),
                   ),
                 ),
@@ -400,8 +575,12 @@ class _QuickCheckSheetState extends State<QuickCheckSheet> {
 }
 
 class _SimulationResultsSection extends StatelessWidget {
-  const _SimulationResultsSection({required this.simulation});
+  const _SimulationResultsSection({
+    required this.gameType,
+    required this.simulation,
+  });
 
+  final LotteryGameType gameType;
   final SimulationResult simulation;
 
   @override
@@ -437,7 +616,10 @@ class _SimulationResultsSection extends StatelessWidget {
           )
         else
           for (var i = 0; i < simulation.tickets.length; i++) ...[
-            _SimulatedTicketCard(result: simulation.tickets[i]),
+            _SimulatedTicketCard(
+              gameType: gameType,
+              result: simulation.tickets[i],
+            ),
             if (i < simulation.tickets.length - 1)
               const SizedBox(height: AppSpacing.sm),
           ],
@@ -460,7 +642,10 @@ class _SimulationResultsSection extends StatelessWidget {
           )
         else
           for (var i = 0; i < simulation.favorites.length; i++) ...[
-            _SimulatedGameRow(result: simulation.favorites[i]),
+            _SimulatedGameRow(
+              gameType: gameType,
+              result: simulation.favorites[i],
+            ),
             if (i < simulation.favorites.length - 1)
               const SizedBox(height: AppSpacing.sm),
           ],
@@ -470,8 +655,12 @@ class _SimulationResultsSection extends StatelessWidget {
 }
 
 class _SimulatedTicketCard extends StatelessWidget {
-  const _SimulatedTicketCard({required this.result});
+  const _SimulatedTicketCard({
+    required this.gameType,
+    required this.result,
+  });
 
+  final LotteryGameType gameType;
   final TicketContestCheckResult result;
 
   @override
@@ -484,7 +673,16 @@ class _SimulatedTicketCard extends StatelessWidget {
         : 'Bilhete #${ticket.startContest}';
     final maxHits = result.gameResults.fold<int>(
       0,
-      (best, game) => game.hitCount > best ? game.hitCount : best,
+      (best, game) {
+        final primaryHits = game.hitCount;
+        final secondaryHits = gameType.spec.hasSecondaryDraw
+            ? game.secondaryHitCount
+            : 0;
+        final gameBest = primaryHits > secondaryHits
+            ? primaryHits
+            : secondaryHits;
+        return gameBest > best ? gameBest : best;
+      },
     );
 
     return Container(
@@ -518,7 +716,11 @@ class _SimulatedTicketCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
-          _HitChip(hits: maxHits),
+          _HitChip(
+            gameType: gameType,
+            hits: maxHits,
+            isWinner: result.hasAnyWin,
+          ),
         ],
       ),
     );
@@ -526,8 +728,12 @@ class _SimulatedTicketCard extends StatelessWidget {
 }
 
 class _SimulatedGameRow extends StatelessWidget {
-  const _SimulatedGameRow({required this.result});
+  const _SimulatedGameRow({
+    required this.gameType,
+    required this.result,
+  });
 
+  final LotteryGameType gameType;
   final GameCheckResult result;
 
   @override
@@ -535,6 +741,11 @@ class _SimulatedGameRow extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = AppColors.of(context);
     final label = result.game.label ?? 'Favorito';
+    final displayHits =
+        gameType.spec.hasSecondaryDraw &&
+            result.secondaryHitCount > result.hitCount
+        ? result.secondaryHitCount
+        : result.hitCount;
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -554,7 +765,11 @@ class _SimulatedGameRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
-          _HitChip(hits: result.hitCount),
+          _HitChip(
+            gameType: gameType,
+            hits: displayHits,
+            isWinner: result.isWinner,
+          ),
         ],
       ),
     );
@@ -562,29 +777,53 @@ class _SimulatedGameRow extends StatelessWidget {
 }
 
 class _HitChip extends StatelessWidget {
-  const _HitChip({required this.hits});
+  const _HitChip({
+    required this.gameType,
+    required this.hits,
+    required this.isWinner,
+  });
 
+  final LotteryGameType gameType;
   final int hits;
+  final bool isWinner;
+
+  String _formatLabel() {
+    if (gameType == LotteryGameType.megaSena) {
+      return switch (hits) {
+        6 => 'Sena (6)',
+        5 => 'Quina (5)',
+        4 => 'Quadra (4)',
+        _ => '$hits acerto(s)',
+      };
+    }
+
+    PrizeTierSpec? matchedTier;
+    for (final tier in gameType.spec.prizeTiers) {
+      if (tier.hitCount == hits) {
+        matchedTier = tier;
+        break;
+      }
+    }
+    if (matchedTier != null) {
+      return matchedTier.label.contains('acertos')
+          ? matchedTier.label
+          : '${matchedTier.label} ($hits)';
+    }
+    return '$hits acerto(s)';
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final isWin = hits >= 4;
-
-    final label = switch (hits) {
-      6 => 'Sena (6)',
-      5 => 'Quina (5)',
-      4 => 'Quadra (4)',
-      _ => '$hits acerto(s)',
-    };
+    final label = _formatLabel();
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: isWin ? colors.positiveContainer : colors.card,
+        color: isWinner ? colors.positiveContainer : colors.card,
         borderRadius: BorderRadius.circular(AppRadius.pill),
         border: Border.all(
-          color: isWin
+          color: isWinner
               ? colors.positive.withValues(alpha: 0.25)
               : colors.border,
         ),
@@ -592,7 +831,7 @@ class _HitChip extends StatelessWidget {
       child: Text(
         label,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: isWin ? colors.onPositiveContainer : colors.textMuted,
+          color: isWinner ? colors.onPositiveContainer : colors.textMuted,
           fontWeight: FontWeight.w700,
           fontFeatures: const [FontFeature.tabularFigures()],
         ),

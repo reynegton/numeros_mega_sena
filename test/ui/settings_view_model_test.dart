@@ -11,6 +11,7 @@ import 'package:mega_sena_conferencia/data/services/backup_service.dart';
 import 'package:mega_sena_conferencia/data/services/lottery_api_service.dart';
 import 'package:mega_sena_conferencia/domain/models/draw_result.dart';
 import 'package:mega_sena_conferencia/domain/models/favorite_game.dart';
+import 'package:mega_sena_conferencia/domain/models/lottery_game_type.dart';
 import 'package:mega_sena_conferencia/domain/models/ticket.dart';
 import 'package:mega_sena_conferencia/domain/use_cases/prize_calculator.dart';
 import 'package:mega_sena_conferencia/ui/features/settings/view_models/settings_view_model.dart';
@@ -21,10 +22,15 @@ class _FakeLotteryApiService extends LotteryApiService {
   final Map<int, DrawResult> byContest;
 
   @override
-  Future<DrawResult> fetchLatest() async => throw UnimplementedError();
+  Future<DrawResult> fetchLatest({
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) async => throw UnimplementedError();
 
   @override
-  Future<DrawResult> fetchByContest(int contestNumber) async {
+  Future<DrawResult> fetchByContest(
+    int contestNumber, {
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) async {
     final draw = byContest[contestNumber];
     if (draw == null) {
       throw UnimplementedError();
@@ -33,7 +39,9 @@ class _FakeLotteryApiService extends LotteryApiService {
   }
 
   @override
-  Future<List<DrawResult>> fetchFullCompactHistory() async => const [];
+  Future<List<DrawResult>> fetchFullCompactHistory({
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) async => const [];
 }
 
 class _ControlledSettingsRepository extends SettingsRepository {

@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../domain/models/lottery_game_type.dart';
 import '../../../../domain/models/ticket.dart';
 import '../../../core/formatters/brl_formatter.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_empty_state.dart';
+import '../../../core/widgets/lottery_selector.dart';
 import '../../../core/widgets/page_scaffold.dart';
 import '../view_models/tickets_view_model.dart';
 import 'ticket_detail_view.dart';
@@ -36,7 +38,8 @@ class TicketsView extends StatelessWidget {
       return 'Acompanhe apostas avulsas, teimosinhas e bolões.';
     }
     final filtered = viewModel.filteredTickets.length;
-    if (viewModel.activeFilter == TicketFilter.all) {
+    if (viewModel.activeFilter == TicketFilter.all &&
+        viewModel.activeGameTypeFilter == null) {
       return '$total ${total == 1 ? 'bilhete cadastrado' : 'bilhetes cadastrados'}';
     }
     return '$filtered de $total ${total == 1 ? 'bilhete' : 'bilhetes'} no filtro atual';
@@ -87,6 +90,14 @@ class TicketsView extends StatelessWidget {
                           : null,
                     ),
                     const SizedBox(height: AppSpacing.md),
+                    LotteryFilterBar(
+                      key: const Key('tickets_lottery_filter'),
+                      selected: viewModel.activeGameTypeFilter,
+                      onSelected: viewModel.setGameTypeFilter,
+                      includeAll: true,
+                      allLabel: 'Todas',
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
                     Wrap(
                       spacing: AppSpacing.sm,
                       runSpacing: AppSpacing.sm,
@@ -154,7 +165,10 @@ class TicketsView extends StatelessWidget {
         hasAnyTicket: hasAnyTicket,
         showCreateAction: !hasAnyTicket || !isDesktop,
         onNewTicket: () => _openCreateDialog(context),
-        onClearFilter: () => viewModel.setFilter(TicketFilter.all),
+        onClearFilter: () {
+          viewModel.setFilter(TicketFilter.all);
+          viewModel.setGameTypeFilter(null);
+        },
       );
     }
 
@@ -262,6 +276,9 @@ class _TicketCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  const SizedBox(width: AppSpacing.sm),
+                  LotteryModalityBadge(gameType: ticket.gameType),
+                  const SizedBox(width: AppSpacing.xs),
                   Icon(
                     Icons.chevron_right,
                     size: 18,
@@ -382,8 +399,11 @@ class _TicketCard extends StatelessWidget {
 
     if (hasAnyWin) {
       if (hasSenaAccumulated) {
-        return const _StatusSummary(
-          label: 'Sena acumulada',
+        final isSenaGame =
+            ticket.gameType == LotteryGameType.megaSena ||
+            ticket.gameType == LotteryGameType.duplaSena;
+        return _StatusSummary(
+          label: isSenaGame ? 'Sena acumulada' : 'Faixa principal acumulada',
           tone: _StatusTone.warning,
         );
       }

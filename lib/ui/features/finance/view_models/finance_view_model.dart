@@ -6,6 +6,7 @@ import '../../../../data/repositories/draw_repository.dart';
 import '../../../../data/repositories/ticket_repository.dart';
 import '../../../../domain/models/draw_result.dart';
 import '../../../../domain/models/financial_summary.dart';
+import '../../../../domain/models/lottery_game_type.dart';
 import '../../../../domain/models/ticket.dart';
 import '../../../../domain/use_cases/financial_summary_use_case.dart';
 
@@ -27,8 +28,10 @@ class FinanceViewModel extends ChangeNotifier {
     required this._ticketRepository,
     required this._drawRepository,
     FinancialSummaryUseCase? financialSummaryUseCase,
+    LotteryGameType? initialGameTypeFilter,
   }) : _financialSummaryUseCase =
-           financialSummaryUseCase ?? const FinancialSummaryUseCase() {
+           financialSummaryUseCase ?? const FinancialSummaryUseCase(),
+       _gameTypeFilter = initialGameTypeFilter {
     _ticketsSubscription = _ticketRepository.watchAllTickets().listen(
       (tickets) {
         _tickets = tickets;
@@ -43,7 +46,9 @@ class FinanceViewModel extends ChangeNotifier {
 
     _drawsSubscription = _drawRepository.watchAllDraws().listen(
       (draws) {
-        _drawsByContest = {for (final draw in draws) draw.contestNumber: draw};
+        _drawsByKey = Map.unmodifiable({
+          for (final draw in draws) (draw.gameType, draw.contestNumber): draw,
+        });
         _recalculateSummary();
         _safeNotify();
       },
@@ -62,8 +67,9 @@ class FinanceViewModel extends ChangeNotifier {
   StreamSubscription<List<DrawResult>>? _drawsSubscription;
 
   List<Ticket> _tickets = const [];
-  Map<int, DrawResult> _drawsByContest = const {};
+  Map<(LotteryGameType, int), DrawResult> _drawsByKey = const {};
   TicketModalityFilter _filter = TicketModalityFilter.all;
+  LotteryGameType? _gameTypeFilter;
   FinancialSummary _summary = const FinancialSummary(
     totalTickets: 0,
     checkedContestsCount: 0,
@@ -77,17 +83,29 @@ class FinanceViewModel extends ChangeNotifier {
     totalQuadras: 0,
     pendingPrizeConfirmations: 0,
   );
+  Map<LotteryGameType, FinancialSummary> _summaryByGameType = const {};
   String? _errorMessage;
   bool _disposed = false;
 
   TicketModalityFilter get filter => _filter;
+  LotteryGameType? get gameTypeFilter => _gameTypeFilter;
   FinancialSummary get summary => _summary;
+  Map<LotteryGameType, FinancialSummary> get summaryByGameType =>
+      _summaryByGameType;
   String? get errorMessage => _errorMessage;
 
-  /// Atualiza o filtro de modalidade e recalcula o balanço financeiro.
+  /// Atualiza o filtro de tipo de bilhete e recalcula o balanço financeiro.
   void setFilter(TicketModalityFilter filter) {
     if (_filter == filter) return;
     _filter = filter;
+    _recalculateSummary();
+    _safeNotify();
+  }
+
+  /// Atualiza o filtro de modalidade de loteria (`null` = Todas) e recalcula o balanço.
+  void setGameTypeFilter(LotteryGameType? gameType) {
+    if (_gameTypeFilter == gameType) return;
+    _gameTypeFilter = gameType;
     _recalculateSummary();
     _safeNotify();
   }
@@ -99,20 +117,33 @@ class FinanceViewModel extends ChangeNotifier {
   }
 
   List<Ticket> _filteredTickets() {
+    final Iterable<Ticket> byGameType = _gameTypeFilter == null
+        ? _tickets
+        : _tickets.where((t) => t.gameType == _gameTypeFilter);
+
     return switch (_filter) {
-      TicketModalityFilter.all => _tickets,
-      TicketModalityFilter.single =>
-        _tickets.where((t) => !t.isTeimosinha && !t.isBolao).toList(),
-      TicketModalityFilter.teimosinha =>
-        _tickets.where((t) => t.isTeimosinha).toList(),
-      TicketModalityFilter.bolao => _tickets.where((t) => t.isBolao).toList(),
+      TicketModalityFilter.all => byGameType.toList(growable: false),
+      TicketModalityFilter.single => byGameType
+          .where((t) => !t.isTeimosinha && !t.isBolao)
+          .toList(growable: false),
+      TicketModalityFilter.teimosinha => byGameType
+          .where((t) => t.isTeimosinha)
+          .toList(growable: false),
+      TicketModalityFilter.bolao => byGameType
+          .where((t) => t.isBolao)
+          .toList(growable: false),
     };
   }
 
   void _recalculateSummary() {
-    _summary = _financialSummaryUseCase.calculate(
-      tickets: _filteredTickets(),
-      drawsByContest: _drawsByContest,
+    final filtered = _filteredTickets();
+    _summary = _financialSummaryUseCase.calculateMultiLottery(
+      tickets: filtered,
+      drawsByKey: _drawsByKey,
+    );
+    _summaryByGameType = _financialSummaryUseCase.calculateByGameType(
+      tickets: filtered,
+      drawsByKey: _drawsByKey,
     );
   }
 
