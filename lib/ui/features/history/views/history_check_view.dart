@@ -20,10 +20,12 @@ class HistoryCheckView extends StatefulWidget {
     super.key,
     this.viewModel,
     this.initialNumbers,
+    this.initialGameType,
   });
 
   final HistoryCheckViewModel? viewModel;
   final List<int>? initialNumbers;
+  final LotteryGameType? initialGameType;
 
   @override
   State<HistoryCheckView> createState() => _HistoryCheckViewState();
@@ -32,6 +34,19 @@ class HistoryCheckView extends StatefulWidget {
 class _HistoryCheckViewState extends State<HistoryCheckView> {
   HistoryCheckViewModel? _viewModel;
   bool _initialNumbersApplied = false;
+
+  void _applyInitialSelection(List<int> numbers, LotteryGameType? gameType) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _viewModel == null) return;
+      if (gameType != null) {
+        _viewModel!.setSelectedGameType(gameType);
+      }
+      _viewModel!.setSelectedNumbers(numbers);
+      if (_viewModel!.canCheck) {
+        _viewModel!.runCheck();
+      }
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -42,14 +57,7 @@ class _HistoryCheckViewState extends State<HistoryCheckView> {
     }
     if (!_initialNumbersApplied && widget.initialNumbers != null) {
       _initialNumbersApplied = true;
-      final numbers = widget.initialNumbers!;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || _viewModel == null) return;
-        _viewModel!.setSelectedNumbers(numbers);
-        if (_viewModel!.canCheck) {
-          _viewModel!.runCheck();
-        }
-      });
+      _applyInitialSelection(widget.initialNumbers!, widget.initialGameType);
     }
   }
 
@@ -60,15 +68,9 @@ class _HistoryCheckViewState extends State<HistoryCheckView> {
       _viewModel = widget.viewModel;
     }
     if (widget.initialNumbers != null &&
-        widget.initialNumbers != oldWidget.initialNumbers) {
-      final numbers = widget.initialNumbers!;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || _viewModel == null) return;
-        _viewModel!.setSelectedNumbers(numbers);
-        if (_viewModel!.canCheck) {
-          _viewModel!.runCheck();
-        }
-      });
+        (widget.initialNumbers != oldWidget.initialNumbers ||
+            widget.initialGameType != oldWidget.initialGameType)) {
+      _applyInitialSelection(widget.initialNumbers!, widget.initialGameType);
     }
   }
 

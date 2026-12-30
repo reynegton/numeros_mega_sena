@@ -24,7 +24,7 @@ class FavoritesView extends StatelessWidget {
   });
 
   final FavoritesViewModel viewModel;
-  final ValueChanged<List<int>>? onTestInHistory;
+  final void Function(List<int> numbers, LotteryGameType gameType)? onTestInHistory;
 
   Future<void> _openEditor(
     BuildContext context, {
@@ -204,7 +204,7 @@ class FavoritesView extends StatelessWidget {
                             ),
                             onTestInHistory: onTestInHistory == null
                                 ? null
-                                : () => onTestInHistory!(favorite.numbers),
+                                : () => onTestInHistory!(favorite.numbers, favorite.gameType),
                             onEdit: () => _openEditor(
                               context,
                               existing: favorite,

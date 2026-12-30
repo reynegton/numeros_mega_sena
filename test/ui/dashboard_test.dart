@@ -675,4 +675,212 @@ void main() {
     expect(saved.secondaryNumbers, [10, 20, 30, 40, 45, 50]);
     expect(saved.effectivePrizeTiers.first.prize, 250000.0);
   });
+
+  testWidgets('QuickCheckSheet rejeita moeda invalida no rateio opcional',
+      (tester) async {
+    await setUpHarness(
+      MockClient((_) async => _jsonResponse({}, statusCode: 500)),
+    );
+
+    await tester.pumpWidget(buildApp(viewModel));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('quick_check_button')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Salvar como Manual / Provisório'));
+    await tester.pumpAndSettle();
+
+    for (final ball in ['01', '02', '03', '04', '05', '06']) {
+      final target = find.descendant(
+        of: find.byType(QuickCheckSheet),
+        matching: find.text(ball),
+      ).first;
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pump();
+    }
+
+    await tester.ensureVisible(find.byKey(const Key('optional_prize_tile')));
+    await tester.tap(find.byKey(const Key('optional_prize_tile')));
+    await tester.pumpAndSettle();
+
+    final quadraField = find.byKey(const Key('manual_quadra_prize_field'));
+    await tester.ensureVisible(quadraField);
+    await tester.enterText(quadraField, '150abc');
+
+    await tester.ensureVisible(find.byKey(const Key('save_manual_button')));
+    await tester.tap(find.byKey(const Key('save_manual_button')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Verifique os valores opcionais de rateio.'),
+      findsOneWidget,
+    );
+    expect(
+      await drawRepository.getDraw(1, gameType: LotteryGameType.megaSena),
+      isNull,
+    );
+  });
+
+  testWidgets(
+      'QuickCheckSheet Dupla Sena exibe mensagem quando 2o sorteio esta parcial na simulacao',
+      (tester) async {
+    await setUpHarness(
+      MockClient((_) async => _jsonResponse({}, statusCode: 500)),
+    );
+
+    await tester.pumpWidget(buildApp(viewModel));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('quick_check_button')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('quick_check_lottery_filter')),
+        matching: find.text('Dupla Sena'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final ball in ['01', '02', '03', '04', '05', '06']) {
+      final target = find.descendant(
+        of: find.byType(QuickCheckSheet),
+        matching: find.text(ball),
+      ).first;
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pump();
+    }
+
+    for (final ball in ['10', '20']) {
+      final target = find.descendant(
+        of: find.byKey(const Key('quick_check_secondary_volante')),
+        matching: find.text(ball),
+      );
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pump();
+    }
+
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('2º sorteio (ou limpe a seleção)'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Resultado da simulação (não salvo)'),
+      findsNothing,
+    );
+  });
+
+  testWidgets(
+      'Lotomania 0 acertos premiado ao lado de jogo nao premiado em LatestTicketsSummarySection e QuickCheckSheet',
+      (tester) async {
+    await setUpHarness(
+      MockClient((_) async => _jsonResponse({}, statusCode: 500)),
+    );
+
+    final lotomaniaDraw = DrawResult(
+      contestNumber: 2700,
+      gameType: LotteryGameType.lotomania,
+      numbers: List.generate(20, (i) => i),
+      source: DrawSource.api,
+      prizeTiers: const [
+        PrizeTierResult(
+          tier: 1,
+          hitCount: 20,
+          label: '20 acertos',
+          prize: 5000000.0,
+        ),
+        PrizeTierResult(
+          tier: 7,
+          hitCount: 0,
+          label: '0 acertos',
+          prize: 150000.0,
+        ),
+      ],
+    );
+
+    final ticket = Ticket(
+      id: 't-lotomania-0',
+      gameType: LotteryGameType.lotomania,
+      title: 'Bilhete Lotomania 0 Acertos',
+      startContest: 2700,
+      games: [
+        TicketGame(
+          id: 'g-lm1',
+          gameType: LotteryGameType.lotomania,
+          numbers: List.generate(50, (i) => i + 20),
+        ),
+        TicketGame(
+          id: 'g-lm2',
+          gameType: LotteryGameType.lotomania,
+          numbers: [
+            ...List.generate(5, (i) => i),
+            ...List.generate(45, (i) => i + 50),
+          ],
+        ),
+      ],
+      amountPaid: 3.0,
+      createdAt: DateTime(2025, 4, 10),
+    );
+
+    final checkResult = const CheckTicketUseCase().checkTicketAgainstDraw(
+      ticket: ticket,
+      draw: lotomaniaDraw,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: LatestTicketsSummarySection(
+            latestDraw: lotomaniaDraw,
+            hasAnyLatestDraw: true,
+            results: [checkResult],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Premiado'), findsOneWidget);
+    expect(find.textContaining('Melhor acerto: 0'), findsOneWidget);
+    expect(find.text('1x 0 acertos'), findsOneWidget);
+
+    await ticketRepository.saveTicket(ticket);
+
+    await tester.pumpWidget(buildApp(viewModel));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('quick_check_button')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('quick_check_lottery_filter')),
+        matching: find.text('Lotomania'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (var i = 0; i < 20; i++) {
+      final ball = i.toString().padLeft(2, '0');
+      final target = find.descendant(
+        of: find.byType(QuickCheckSheet),
+        matching: find.text(ball),
+      ).first;
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pump();
+    }
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('0 acertos'), findsOneWidget);
+    expect(find.text('5 acerto(s)'), findsNothing);
+  });
 }

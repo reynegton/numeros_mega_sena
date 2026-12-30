@@ -91,7 +91,7 @@ Acesse a página de [**Releases**](https://github.com/reynegton/numeros_mega_sen
 
 ### Android
 - Baixe **`mega-sena-conferencia-release.apk`** (assinado com chave de release fixa para permitir atualizações por cima mantendo os dados locais).
-- Após instalado, novas versões podem ser verificadas em **Financeiro → Atualizações do aplicativo**.
+- Após instalado, novas versões podem ser verificadas em **Configurações → Atualizações do aplicativo**.
 
 ### Linux (Flatpak)
 - Baixe **`io.github.reynegton.numeros_mega_sena-x86_64.flatpak`** e instale para o usuário atual:

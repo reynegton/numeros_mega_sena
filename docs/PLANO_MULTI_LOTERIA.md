@@ -70,11 +70,11 @@ Também possuem API pública na Caixa/LoteriasCaixa, mas exigem campos/UI espec�
 
 ### C. Melhorias Futuras & Polimentos Não Bloqueantes (do Code Review)
 - [ ] **Histórico compacto offline para demais modalidades:** hoje automático apenas na Mega-Sena (`resultadomega.com.br`); nas outras 4 o cache SQLite cresce incrementalmente conforme sincronizações/consultas. Avaliar se haverá fonte JSON compacta estável no futuro.
-- [ ] **Título da janela Windows:** atualizar `windows/runner/main.cpp` (ainda `L"mega_sena_conferencia"`) para `L"Loteria Conferência"`.
-- [ ] **Integração `FavoritesView` → `HistoryCheckView`:** atualizar `onTestInHistory` em `favorites_view.dart` e `app_router.dart` para enviar também o `gameType` junto com `numbers` (hoje envia apenas `numbers`).
-- [ ] **`QuickCheckSheet`:** endurecer regex de moeda opcional (rejeitar strings como `'150abc'`) e detalhar mensagem quando o 2º sorteio da Dupla Sena estiver parcialmente preenchido.
-- [ ] **`DrawCard`:** exibir selo `"Acumulou"` quando `tier.tier == 1 && draw.accumulated == true && (tier.winners ?? 0) == 0` (alinhado ao `LatestDrawCard`).
-- [ ] **`LatestTicketsSummarySection` / `_SimulatedTicketCard`:** na Lotomania, ajustar `maxHits` para destacar corretamente quando um jogo tiver `0 acertos` (premiado) ao lado de jogos não premiados.
-- [ ] **`FinancialSummarySection`:** simplificar `byGameType.entries.elementAt(i)` para uma única variável `entry` por iteração.
-- [ ] **`BackupService._ticketGameFromJson`:** trocar `map.containsKey('gameType')` por `map['gameType'] != null` para herdar o `gameType` do bilhete pai mesmo se vier `null` explícito.
-- [ ] **README / screenshots:** atualizar capturas de tela em `docs/screenshots/` com a nova UI multi-loteria e o nome **Loteria Conferência**, e corrigir a menção antiga `Financeiro → Atualizações do aplicativo` para `Configurações`.
+- [x] **Título da janela Windows:** atualizar `windows/runner/main.cpp` (ainda `L"mega_sena_conferencia"`) para `L"Loteria Conferência"`.
+- [x] **Integração `FavoritesView` → `HistoryCheckView`:** atualizar `onTestInHistory` em `favorites_view.dart` e `app_router.dart` para enviar também o `gameType` junto com `numbers` (hoje envia apenas `numbers`).
+- [x] **`QuickCheckSheet`:** endurecer regex de moeda opcional (rejeitar strings como `'150abc'`) e detalhar mensagem quando o 2º sorteio da Dupla Sena estiver parcialmente preenchido.
+- [x] **`DrawCard`:** exibir selo `"Acumulou"` quando `tier.tier == 1 && draw.accumulated == true && (tier.winners ?? 0) == 0` (alinhado ao `LatestDrawCard`).
+- [x] **`LatestTicketsSummarySection` / `_SimulatedTicketCard`:** na Lotomania, ajustar `maxHits` para destacar corretamente quando um jogo tiver `0 acertos` (premiado) ao lado de jogos não premiados.
+- [x] **`FinancialSummarySection`:** simplificar `byGameType.entries.elementAt(i)` para uma única variável `entry` por iteração.
+- [x] **`BackupService._ticketGameFromJson`:** trocar `map.containsKey('gameType')` por `map['gameType'] != null` para herdar o `gameType` do bilhete pai mesmo se vier `null` explícito.
+- [ ] **README / screenshots:** atualizar capturas de tela em `docs/screenshots/` com a nova UI multi-loteria e o nome **Loteria Conferência**, e corrigir a menção antiga `Financeiro → Atualizações do aplicativo` para `Configurações` (menção no `README.md` já corrigida; screenshots pendentes).

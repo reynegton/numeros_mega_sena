@@ -104,13 +104,22 @@ class _QuickCheckSheetState extends State<QuickCheckSheet> {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) return null;
 
-    var normalized = trimmed.replaceAll(RegExp(r'[^0-9,.-]'), '');
+    var normalized = trimmed.replaceFirst(RegExp(r'^R\$\s*'), '').trim();
+    if (normalized.isEmpty ||
+        !RegExp(r'^[0-9]+(?:[.,][0-9]+)*$').hasMatch(normalized)) {
+      return null;
+    }
+
     if (normalized.contains(',') && normalized.contains('.')) {
       normalized = normalized.replaceAll('.', '').replaceAll(',', '.');
     } else if (normalized.contains(',')) {
       normalized = normalized.replaceAll(',', '.');
     }
-    return double.tryParse(normalized);
+    final parsed = double.tryParse(normalized);
+    if (parsed == null || parsed.isNaN || !parsed.isFinite) {
+      return null;
+    }
+    return parsed;
   }
 
   Future<void> _saveManual() async {
@@ -416,7 +425,9 @@ class _QuickCheckSheetState extends State<QuickCheckSheet> {
                         const SizedBox(width: AppSpacing.md),
                         Expanded(
                           child: Text(
-                            'Selecione ${spec.drawnCount} dezenas para testar instantaneamente contra seus bilhetes ativos e favoritos.',
+                            hasValidPrimary && !hasValidSecondary
+                                ? 'Complete as ${spec.drawnCount} dezenas do 2º sorteio (ou limpe a seleção) para simular.'
+                                : 'Selecione ${spec.drawnCount} dezenas para testar instantaneamente contra seus bilhetes ativos e favoritos.',
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: colors.textMuted,
                             ),
@@ -671,7 +682,10 @@ class _SimulatedTicketCard extends StatelessWidget {
     final title = (ticket.title != null && ticket.title!.trim().isNotEmpty)
         ? ticket.title!
         : 'Bilhete #${ticket.startContest}';
-    final maxHits = result.gameResults.fold<int>(
+    final candidates = result.hasAnyWin
+        ? result.gameResults.where((game) => game.isWinner)
+        : result.gameResults;
+    final maxHits = candidates.fold<int>(
       0,
       (best, game) {
         final primaryHits = game.hitCount;

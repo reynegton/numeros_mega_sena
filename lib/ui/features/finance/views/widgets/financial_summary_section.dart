@@ -179,14 +179,12 @@ class FinancialSummarySection extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: AppSpacing.md),
-                      for (var i = 0; i < byGameType.entries.length; i++) ...[
+                      for (final (i, entry) in byGameType.entries.indexed) ...[
                         if (i > 0) const SizedBox(height: AppSpacing.sm),
                         _ModalitySummaryRow(
-                          gameType: byGameType.entries.elementAt(i).key,
-                          summary: byGameType.entries.elementAt(i).value,
-                          onTap: () => viewModel.setGameTypeFilter(
-                            byGameType.entries.elementAt(i).key,
-                          ),
+                          gameType: entry.key,
+                          summary: entry.value,
+                          onTap: () => viewModel.setGameTypeFilter(entry.key),
                         ),
                       ],
                     ],

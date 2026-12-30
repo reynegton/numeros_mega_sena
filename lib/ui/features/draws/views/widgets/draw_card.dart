@@ -19,6 +19,9 @@ class DrawCard extends StatelessWidget {
   final VoidCallback? onEditManual;
   final VoidCallback? onDeleteManual;
 
+  bool _isAccumulatedTier(PrizeTierResult tier) =>
+      tier.tier == 1 && draw.accumulated == true && (tier.winners ?? 0) == 0;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -33,7 +36,7 @@ class DrawCard extends StatelessWidget {
     final ballSize = draw.numbers.length > 10 ? 32.0 : 36.0;
 
     final primaryPrizeTiers = draw.effectivePrizeTiers
-        .where((tier) => tier.prize != null)
+        .where((tier) => tier.prize != null || _isAccumulatedTier(tier))
         .toList(growable: false);
     final secondaryPrizeTiers =
         spec.hasSecondaryDraw && draw.secondaryPrizeTiers != null
@@ -183,7 +186,10 @@ class DrawCard extends StatelessWidget {
                           for (final tier in primaryPrizeTiers)
                             _PrizeItem(
                               label: tier.label,
-                              value: BrlFormatter.formatCurrency(tier.prize!),
+                              value: _isAccumulatedTier(tier)
+                                  ? 'Acumulou'
+                                  : BrlFormatter.formatCurrency(tier.prize!),
+                              isAccumulated: _isAccumulatedTier(tier),
                             ),
                         ],
                       ),
@@ -256,10 +262,15 @@ class DrawCard extends StatelessWidget {
 }
 
 class _PrizeItem extends StatelessWidget {
-  const _PrizeItem({required this.label, required this.value});
+  const _PrizeItem({
+    required this.label,
+    required this.value,
+    this.isAccumulated = false,
+  });
 
   final String label;
   final String value;
+  final bool isAccumulated;
 
   @override
   Widget build(BuildContext context) {
@@ -277,14 +288,39 @@ class _PrizeItem extends StatelessWidget {
               fontWeight: FontWeight.w600,
             ),
           ),
-          TextSpan(
-            text: value,
-            style: TextStyle(
-              color: theme.colorScheme.onSurface,
-              fontWeight: FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          if (isAccumulated)
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.warningContainer,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  border: Border.all(
+                    color: colors.warning.withValues(alpha: 0.28),
+                  ),
+                ),
+                child: Text(
+                  'Acumulou',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.onWarningContainer,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            )
+          else
+            TextSpan(
+              text: value,
+              style: TextStyle(
+                color: theme.colorScheme.onSurface,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
-          ),
         ],
       ),
     );

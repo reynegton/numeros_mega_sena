@@ -453,6 +453,44 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'inicia HistoryCheckView com initialGameType e preserva dezena 80 da Quina',
+      (tester) async {
+        await drawRepository.saveManualDraw(
+          DrawResult(
+            contestNumber: 6600,
+            gameType: LotteryGameType.quina,
+            numbers: const [5, 10, 20, 40, 80],
+            source: DrawSource.api,
+          ),
+        );
+
+        final viewModel = HistoryCheckViewModel(
+          drawRepository: drawRepository,
+          favoriteGameRepository: favoriteRepository,
+        );
+        addTearDown(viewModel.dispose);
+
+        await tester.pumpWidget(
+          wrapView(
+            HistoryCheckView(
+              viewModel: viewModel,
+              initialNumbers: const [5, 10, 20, 40, 80],
+              initialGameType: LotteryGameType.quina,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(viewModel.selectedGameType, LotteryGameType.quina);
+        expect(viewModel.selectedNumbers, {5, 10, 20, 40, 80});
+        expect(viewModel.report, isNotNull);
+        expect(viewModel.report!.gameType, LotteryGameType.quina);
+        expect(viewModel.report!.winningMatches, hasLength(1));
+        expect(viewModel.report!.winningMatches.first.draw.contestNumber, 6600);
+      },
+    );
   });
 
   group('FinanceViewModel, SettingsViewModel, AppUpdateViewModel, FinanceView e SettingsView', () {

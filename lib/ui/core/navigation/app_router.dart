@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../domain/models/lottery_game_type.dart';
 import '../../features/dashboard/view_models/dashboard_view_model.dart';
 import '../../features/dashboard/views/dashboard_view.dart';
 import '../../features/draws/view_models/draws_view_model.dart';
@@ -107,8 +108,11 @@ GoRouter createAppRouter({String initialLocation = '/'}) {
                 path: '/favoritos',
                 builder: (context, state) => FavoritesView(
                   viewModel: context.read<FavoritesViewModel>(),
-                  onTestInHistory: (numbers) {
-                    context.go('/historico', extra: numbers);
+                  onTestInHistory: (numbers, gameType) {
+                    context.go(
+                      '/historico',
+                      extra: (numbers: numbers, gameType: gameType),
+                    );
                   },
                 ),
               ),
@@ -130,9 +134,23 @@ GoRouter createAppRouter({String initialLocation = '/'}) {
                 path: '/historico',
                 builder: (context, state) {
                   final extra = state.extra;
+                  final List<int>? initialNumbers;
+                  final LotteryGameType? initialGameType;
+                  if (extra
+                      is ({List<int> numbers, LotteryGameType gameType})) {
+                    initialNumbers = extra.numbers;
+                    initialGameType = extra.gameType;
+                  } else if (extra is List<int>) {
+                    initialNumbers = extra;
+                    initialGameType = null;
+                  } else {
+                    initialNumbers = null;
+                    initialGameType = null;
+                  }
                   return HistoryCheckView(
                     viewModel: context.read<HistoryCheckViewModel>(),
-                    initialNumbers: extra is List<int> ? extra : null,
+                    initialNumbers: initialNumbers,
+                    initialGameType: initialGameType,
                   );
                 },
               ),

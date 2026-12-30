@@ -18,6 +18,7 @@ import 'package:mega_sena_conferencia/ui/core/formatters/brl_formatter.dart';
 import 'package:mega_sena_conferencia/ui/core/theme/app_theme.dart';
 import 'package:mega_sena_conferencia/ui/features/draws/view_models/draws_view_model.dart';
 import 'package:mega_sena_conferencia/ui/features/draws/views/draws_view.dart';
+import 'package:mega_sena_conferencia/ui/features/draws/views/widgets/draw_card.dart';
 import 'package:mega_sena_conferencia/ui/features/favorites/view_models/favorites_view_model.dart';
 import 'package:mega_sena_conferencia/ui/features/favorites/views/favorites_view.dart';
 
@@ -176,11 +177,15 @@ void main() {
       await tester.runAsync(() => favoriteRepository.saveFavorite(favorite));
 
       List<int>? testedNumbers;
+      LotteryGameType? testedGameType;
       await tester.pumpWidget(
         _wrap(
           FavoritesView(
             viewModel: favoritesViewModel,
-            onTestInHistory: (numbers) => testedNumbers = numbers,
+            onTestInHistory: (numbers, gameType) {
+              testedNumbers = numbers;
+              testedGameType = gameType;
+            },
           ),
         ),
       );
@@ -192,6 +197,7 @@ void main() {
       await tester.tap(find.text('Testar no histórico'));
       await tester.pump();
       expect(testedNumbers, [2, 12, 24, 36, 48, 59]);
+      expect(testedGameType, LotteryGameType.megaSena);
 
       await tester.tap(find.text('Apostar no próximo'));
       await _pumpDb(tester);
@@ -624,6 +630,110 @@ void main() {
       expect(created!.numbers, [1, 11, 21, 31, 41, 50]);
       expect(created.secondaryNumbers, [2, 12, 22, 32, 42, 49]);
       expect(created.effectivePrizeTiers.first.prize, 420000.0);
+    },
+  );
+
+  testWidgets(
+    'onTestInHistory repassa gameType para favorito de modalidade nao Mega-Sena',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final favorite = FavoriteGame(
+        id: 'fav-quina',
+        name: 'Quina Teste',
+        gameType: LotteryGameType.quina,
+        numbers: [5, 10, 20, 40, 80],
+        createdAt: DateTime(2025, 4, 1),
+      );
+      await tester.runAsync(() => favoriteRepository.saveFavorite(favorite));
+
+      List<int>? testedNumbers;
+      LotteryGameType? testedGameType;
+      await tester.pumpWidget(
+        _wrap(
+          FavoritesView(
+            viewModel: favoritesViewModel,
+            onTestInHistory: (numbers, gameType) {
+              testedNumbers = numbers;
+              testedGameType = gameType;
+            },
+          ),
+        ),
+      );
+      await _pumpDb(tester);
+
+      await tester.tap(find.text('Testar no histórico'));
+      await tester.pump();
+      expect(testedNumbers, [5, 10, 20, 40, 80]);
+      expect(testedGameType, LotteryGameType.quina);
+    },
+  );
+
+  testWidgets(
+    'DrawCard exibe selo Acumulou para faixa 1 acumulada com prize 0 ou null',
+    (tester) async {
+      final drawZeroPrize = DrawResult(
+        contestNumber: 2900,
+        numbers: [2, 12, 24, 36, 48, 59],
+        source: DrawSource.api,
+        accumulated: true,
+        prizeTiers: const [
+          PrizeTierResult(
+            tier: 1,
+            hitCount: 6,
+            label: 'Sena',
+            winners: 0,
+            prize: 0.0,
+          ),
+          PrizeTierResult(
+            tier: 2,
+            hitCount: 5,
+            label: 'Quina',
+            winners: 20,
+            prize: 45000.0,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(_wrap(DrawCard(draw: drawZeroPrize)));
+      await tester.pump();
+
+      expect(find.text('Acumulou'), findsOneWidget);
+      expect(find.textContaining('R\$ 0,00'), findsNothing);
+      expect(find.textContaining(BrlFormatter.formatCurrency(45000.0)), findsOneWidget);
+
+      final drawNullPrize = DrawResult(
+        contestNumber: 2901,
+        numbers: [2, 12, 24, 36, 48, 59],
+        source: DrawSource.api,
+        accumulated: true,
+        prizeTiers: const [
+          PrizeTierResult(
+            tier: 1,
+            hitCount: 6,
+            label: 'Sena',
+            winners: 0,
+            prize: null,
+          ),
+          PrizeTierResult(
+            tier: 2,
+            hitCount: 5,
+            label: 'Quina',
+            winners: 20,
+            prize: 45000.0,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(_wrap(DrawCard(draw: drawNullPrize)));
+      await tester.pump();
+
+      expect(find.text('Acumulou'), findsOneWidget);
+      expect(find.textContaining('R\$ 0,00'), findsNothing);
+      expect(find.textContaining(BrlFormatter.formatCurrency(45000.0)), findsOneWidget);
     },
   );
 }

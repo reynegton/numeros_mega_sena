@@ -160,7 +160,10 @@ class _TicketResultSummaryCard extends StatelessWidget {
         ? ticket.title!
         : 'Bilhete #${ticket.startContest}';
 
-    final maxHits = result.gameResults.fold<int>(
+    final candidates = result.hasAnyWin
+        ? result.gameResults.where((game) => game.isWinner)
+        : result.gameResults;
+    final maxHits = candidates.fold<int>(
       0,
       (best, game) {
         final primaryHits = game.hitCount;

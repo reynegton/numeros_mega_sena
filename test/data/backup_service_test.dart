@@ -399,6 +399,64 @@ void main() {
         throwsA(isA<BackupFormatException>()),
       );
     });
+
+    test(
+      'importa bilhete com gameType null no jogo herdando o gameType do bilhete',
+      () {
+        final payload = jsonEncode({
+          'schemaVersion': 2,
+          'exportedAt': DateTime.utc(2026, 12, 28).toIso8601String(),
+          'tickets': [
+            {
+              'id': 'lf-t1',
+              'gameType': 'lotofacil',
+              'title': 'Bilhete Lotofácil',
+              'startContest': 3200,
+              'contestCount': 1,
+              'games': [
+                {
+                  'id': 'lf-g1',
+                  'gameType': null,
+                  'numbers': [
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8,
+                    9,
+                    10,
+                    11,
+                    12,
+                    13,
+                    14,
+                    15,
+                  ],
+                  'label': 'Principal',
+                },
+              ],
+              'isBolao': false,
+              'totalShares': 1,
+              'myShares': 1,
+              'amountPaid': 3.0,
+              'createdAt': DateTime.utc(2026, 12, 28).toIso8601String(),
+            },
+          ],
+          'favorites': [],
+          'manualDraws': [],
+          'settings': {},
+        });
+
+        final snapshot = service.importFromJson(payload);
+        expect(snapshot.tickets.single.gameType, LotteryGameType.lotofacil);
+        expect(
+          snapshot.tickets.single.games.single.gameType,
+          LotteryGameType.lotofacil,
+        );
+      },
+    );
   });
 
   group('BackupService CSV', () {

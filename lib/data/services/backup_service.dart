@@ -265,7 +265,7 @@ class BackupService {
   }) {
     final map = _requireMap(raw, 'jogo do bilhete');
     try {
-      final effectiveGameType = map.containsKey('gameType')
+      final effectiveGameType = map['gameType'] != null
           ? _parseGameType(map)
           : gameType;
       return TicketGame(
