@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../domain/models/lottery_game_type.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_banner.dart';
 import '../../../core/widgets/app_empty_state.dart';
+import '../../../core/widgets/lottery_selector.dart';
 import '../../../core/widgets/page_scaffold.dart';
 import '../../../core/widgets/volante_grid.dart';
 import '../view_models/history_check_view_model.dart';
@@ -102,8 +104,14 @@ class _HistoryCheckViewState extends State<HistoryCheckView> {
                             subtitle:
                                 'Confira suas dezenas offline contra todo o histórico salvo no dispositivo.',
                           ),
+                          const SizedBox(height: AppSpacing.md),
+                          LotteryFilterBar.requiredLottery(
+                            selected: viewModel.selectedGameType,
+                            onSelected: viewModel.setSelectedGameType,
+                          ),
                           const SizedBox(height: AppSpacing.lg),
                           CacheHeaderCard(
+                            gameType: viewModel.selectedGameType,
                             historyCount: viewModel.historyCount,
                             isSyncing: viewModel.isSyncingHistory,
                             onSync: viewModel.syncFullHistory,
@@ -172,10 +180,9 @@ class _HistoryCheckViewState extends State<HistoryCheckView> {
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   VolanteGrid(
+                                    gameType: viewModel.selectedGameType,
                                     selectedNumbers: viewModel.selectedNumbers,
                                     onChanged: viewModel.setSelectedNumbers,
-                                    minSelection: 6,
-                                    maxSelection: 20,
                                     title: 'Selecione suas dezenas',
                                   ),
                                   const SizedBox(height: AppSpacing.lg),
@@ -206,7 +213,10 @@ class _HistoryCheckViewState extends State<HistoryCheckView> {
                                   icon: Icons.info_outline,
                                   title: 'Nenhum concurso premiado',
                                   description:
-                                      'Nenhuma Quadra, Quina ou Sena encontrada nos ${report.totalDrawsChecked} concursos verificados.',
+                                      report.gameType ==
+                                          LotteryGameType.megaSena
+                                      ? 'Nenhuma Quadra, Quina ou Sena encontrada nos ${report.totalDrawsChecked} concursos verificados.'
+                                      : 'Nenhuma faixa premiada encontrada nos ${report.totalDrawsChecked} concursos verificados.',
                                 ),
                               )
                             else

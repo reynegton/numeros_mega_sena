@@ -18,6 +18,7 @@ import 'package:mega_sena_conferencia/data/services/backup_service.dart';
 import 'package:mega_sena_conferencia/data/services/lottery_api_service.dart';
 import 'package:mega_sena_conferencia/domain/models/draw_result.dart';
 import 'package:mega_sena_conferencia/domain/models/favorite_game.dart';
+import 'package:mega_sena_conferencia/domain/models/lottery_game_type.dart';
 import 'package:mega_sena_conferencia/domain/models/ticket.dart';
 import 'package:mega_sena_conferencia/ui/core/services/file_picker_service.dart';
 import 'package:mega_sena_conferencia/ui/core/theme/app_theme.dart';
@@ -39,12 +40,17 @@ class _FakeLotteryApiService extends LotteryApiService {
   final List<DrawResult> compactHistory;
 
   @override
-  Future<DrawResult> fetchLatest() async {
+  Future<DrawResult> fetchLatest({
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) async {
     throw UnimplementedError();
   }
 
   @override
-  Future<DrawResult> fetchByContest(int contestNumber) async {
+  Future<DrawResult> fetchByContest(
+    int contestNumber, {
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) async {
     final draw = byContest[contestNumber];
     if (draw == null) {
       throw LotteryApiException(
@@ -56,7 +62,9 @@ class _FakeLotteryApiService extends LotteryApiService {
   }
 
   @override
-  Future<List<DrawResult>> fetchFullCompactHistory() async {
+  Future<List<DrawResult>> fetchFullCompactHistory({
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) async {
     return compactHistory;
   }
 }
@@ -364,6 +372,87 @@ void main() {
       await viewModel.runCheck();
       expect(viewModel.report?.totalSenaDraws, 1);
     });
+
+    testWidgets(
+      'alterna modalidade no HistoryCheckView: Lotomania (00-99 e cache incremental) e Dupla Sena (2º sorteio)',
+      (tester) async {
+        tester.view.physicalSize = const Size(400, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await drawRepository.saveManualDraw(
+          DrawResult(
+            contestNumber: 2700,
+            gameType: LotteryGameType.lotomania,
+            numbers: List<int>.generate(20, (i) => i),
+            source: DrawSource.api,
+          ),
+        );
+        await drawRepository.saveManualDraw(
+          DrawResult(
+            contestNumber: 2800,
+            gameType: LotteryGameType.duplaSena,
+            numbers: const [1, 2, 3, 10, 20, 30],
+            secondaryNumbers: const [1, 2, 3, 4, 5, 40],
+            source: DrawSource.api,
+          ),
+        );
+
+        final viewModel = HistoryCheckViewModel(
+          drawRepository: drawRepository,
+          favoriteGameRepository: favoriteRepository,
+        );
+        addTearDown(viewModel.dispose);
+
+        await tester.pumpWidget(
+          wrapView(HistoryCheckView(viewModel: viewModel)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Sincronizar histórico completo'), findsOneWidget);
+
+        // Alterna para Lotomania via LotteryFilterBar
+        await tester.tap(find.text('Lotomania'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Sincronizar histórico completo'), findsNothing);
+        expect(find.textContaining('Cache local incremental'), findsOneWidget);
+        expect(find.text('00'), findsOneWidget);
+        expect(find.text('99'), findsOneWidget);
+
+        viewModel.setSelectedNumbers(List<int>.generate(50, (i) => i));
+        await tester.pumpAndSettle();
+        final checkButton = find.text('Conferir no histórico');
+        await tester.ensureVisible(checkButton);
+        await tester.tap(checkButton);
+        await tester.pumpAndSettle();
+
+        expect(find.text('20 acertos'), findsNWidgets(2));
+        expect(find.text('0 acertos'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // Alterna para Dupla Sena e verifica 1º e 2º sorteios
+        final duplaChip = find.text('Dupla Sena');
+        await tester.ensureVisible(duplaChip);
+        await tester.tap(duplaChip);
+        await tester.pumpAndSettle();
+
+        viewModel.setSelectedNumbers(const [1, 2, 3, 4, 5, 6]);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(checkButton);
+        await tester.tap(checkButton);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Ternos'), findsOneWidget);
+        expect(find.text('1º sorteio (3 acertos)'), findsOneWidget);
+        expect(find.text('2º sorteio (5 acertos)'), findsOneWidget);
+        expect(find.text('Quina (5 acertos)'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 
   group('FinanceViewModel, SettingsViewModel, AppUpdateViewModel, FinanceView e SettingsView', () {
@@ -1032,6 +1121,316 @@ void main() {
           find.textContaining('Instalador do Android aberto'),
           findsOneWidget,
         );
+      },
+    );
+
+    testWidgets(
+      'FinanceView exibe LotteryFilterBar e Resumo por Modalidade clicável em 320x800 sem overflow',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await drawRepository.saveManualDraw(
+          DrawResult(
+            contestNumber: 10,
+            gameType: LotteryGameType.megaSena,
+            numbers: const [1, 2, 3, 4, 5, 6],
+            source: DrawSource.manual,
+            quadraPrize: 1000.0,
+          ),
+        );
+        await drawRepository.saveManualDraw(
+          DrawResult(
+            contestNumber: 20,
+            gameType: LotteryGameType.lotofacil,
+            numbers: List<int>.generate(15, (i) => i + 1),
+            source: DrawSource.manual,
+            prizeTiers: const [
+              PrizeTierResult(
+                tier: 1,
+                hitCount: 15,
+                label: '15 acertos',
+                prize: 500000.0,
+              ),
+            ],
+          ),
+        );
+
+        await ticketRepository.saveTicket(
+          Ticket(
+            id: 'fin-mega',
+            gameType: LotteryGameType.megaSena,
+            startContest: 10,
+            games: [
+              TicketGame(
+                id: 'g-m',
+                gameType: LotteryGameType.megaSena,
+                numbers: const [1, 2, 3, 4, 50, 51],
+              ),
+            ],
+            amountPaid: 6.0,
+            createdAt: DateTime(2026, 1, 1),
+          ),
+        );
+        await ticketRepository.saveTicket(
+          Ticket(
+            id: 'fin-loto',
+            gameType: LotteryGameType.lotofacil,
+            startContest: 20,
+            games: [
+              TicketGame(
+                id: 'g-l',
+                gameType: LotteryGameType.lotofacil,
+                numbers: List<int>.generate(15, (i) => i + 1),
+              ),
+            ],
+            amountPaid: 3.5,
+            createdAt: DateTime(2026, 1, 2),
+          ),
+        );
+
+        final financeViewModel = FinanceViewModel(
+          ticketRepository: ticketRepository,
+          drawRepository: drawRepository,
+        );
+        addTearDown(financeViewModel.dispose);
+
+        await tester.pumpWidget(
+          wrapView(FinanceView(financeViewModel: financeViewModel)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('Todas'), findsOneWidget);
+        expect(find.text('Resumo por Modalidade'), findsOneWidget);
+
+        final lotoSummaryTile = find.descendant(
+          of: find.byType(InkWell),
+          matching: find.text('Lotofácil'),
+        );
+        await tester.ensureVisible(lotoSummaryTile.last);
+        await tester.tap(lotoSummaryTile.last);
+        await tester.pumpAndSettle();
+
+        expect(financeViewModel.gameTypeFilter, LotteryGameType.lotofacil);
+        expect(find.text('Resumo por Modalidade'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'SettingsView exibe 5 modalidades editáveis em 320x800, salva valores e restaura padrões',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final settingsViewModel = SettingsViewModel(
+          ticketRepository: ticketRepository,
+          favoriteGameRepository: favoriteRepository,
+          drawRepository: drawRepository,
+          settingsRepository: settingsRepository,
+        );
+        final appUpdateService = AppUpdateService(
+          platform: const _FakeNonAndroidUpdatePlatform(),
+        );
+        final appUpdateViewModel = AppUpdateViewModel(
+          appUpdateService: appUpdateService,
+        );
+        addTearDown(() {
+          settingsViewModel.dispose();
+          appUpdateViewModel.dispose();
+          appUpdateService.close();
+        });
+
+        await tester.pumpWidget(
+          wrapView(
+            SettingsView(
+              settingsViewModel: settingsViewModel,
+              appUpdateViewModel: appUpdateViewModel,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('Valores de Aposta Simples'), findsOneWidget);
+        expect(find.text('Valor da aposta simples (6)'), findsNWidgets(2));
+        expect(find.text('Valor da aposta simples (15)'), findsOneWidget);
+        expect(find.text('Valor da aposta simples (5)'), findsOneWidget);
+        expect(find.text('Valor da aposta simples (50)'), findsOneWidget);
+
+        // Edita o valor da Lotofácil (campo 15 dezenas)
+        final lotoField = find.widgetWithText(
+          TextField,
+          'Valor da aposta simples (15)',
+        );
+        await tester.ensureVisible(lotoField);
+        await tester.enterText(lotoField, '4,50');
+
+        final saveAllButton = find.text('Salvar valores');
+        await tester.ensureVisible(saveAllButton);
+        await tester.tap(saveAllButton);
+        await tester.pumpAndSettle();
+
+        expect(
+          settingsViewModel.simpleBetPriceFor(LotteryGameType.lotofacil),
+          4.5,
+        );
+
+        final resetButton = find.text('Restaurar padrões');
+        await tester.ensureVisible(resetButton);
+        await tester.tap(resetButton);
+        await tester.pumpAndSettle();
+
+        expect(
+          settingsViewModel.simpleBetPriceFor(LotteryGameType.lotofacil),
+          LotteryGameType.lotofacil.spec.defaultSimpleBetPrice,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'SettingsView sincroniza preço customizado persistido e atualizado via stream sem erro de build',
+      (tester) async {
+        await settingsRepository.setSimpleBetPriceFor(
+          LotteryGameType.lotofacil,
+          4.5,
+        );
+
+        final settingsViewModel = SettingsViewModel(
+          ticketRepository: ticketRepository,
+          favoriteGameRepository: favoriteRepository,
+          drawRepository: drawRepository,
+          settingsRepository: settingsRepository,
+        );
+        final appUpdateService = AppUpdateService(
+          platform: const _FakeNonAndroidUpdatePlatform(),
+        );
+        final appUpdateViewModel = AppUpdateViewModel(
+          appUpdateService: appUpdateService,
+        );
+        addTearDown(() {
+          settingsViewModel.dispose();
+          appUpdateViewModel.dispose();
+          appUpdateService.close();
+        });
+
+        await tester.pumpWidget(
+          wrapView(
+            SettingsView(
+              settingsViewModel: settingsViewModel,
+              appUpdateViewModel: appUpdateViewModel,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        final lotoField = tester.widget<TextField>(
+          find.widgetWithText(TextField, 'Valor da aposta simples (15)'),
+        );
+        expect(lotoField.controller?.text, '4,50');
+
+        // Atualização externa pelo repositório enquanto a view está montada
+        await settingsRepository.setSimpleBetPriceFor(
+          LotteryGameType.quina,
+          5.25,
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        final quinaField = tester.widget<TextField>(
+          find.widgetWithText(TextField, 'Valor da aposta simples (5)'),
+        );
+        expect(quinaField.controller?.text, '5,25');
+      },
+    );
+
+    testWidgets(
+      'SettingsView salva preço individual via tooltip e exibe banner de erro para valor inválido',
+      (tester) async {
+        final settingsViewModel = SettingsViewModel(
+          ticketRepository: ticketRepository,
+          favoriteGameRepository: favoriteRepository,
+          drawRepository: drawRepository,
+          settingsRepository: settingsRepository,
+        );
+        final appUpdateService = AppUpdateService(
+          platform: const _FakeNonAndroidUpdatePlatform(),
+        );
+        final appUpdateViewModel = AppUpdateViewModel(
+          appUpdateService: appUpdateService,
+        );
+        addTearDown(() {
+          settingsViewModel.dispose();
+          appUpdateViewModel.dispose();
+          appUpdateService.close();
+        });
+
+        await tester.pumpWidget(
+          wrapView(
+            SettingsView(
+              settingsViewModel: settingsViewModel,
+              appUpdateViewModel: appUpdateViewModel,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final lotoFieldFinder = find.widgetWithText(
+          TextField,
+          'Valor da aposta simples (15)',
+        );
+        await tester.ensureVisible(lotoFieldFinder);
+        await tester.enterText(lotoFieldFinder, '4,25');
+
+        final saveLotoBtn = find.byTooltip('Salvar Lotofácil');
+        await tester.ensureVisible(saveLotoBtn);
+        await tester.tap(saveLotoBtn);
+        await tester.pumpAndSettle();
+
+        expect(
+          settingsViewModel.simpleBetPriceFor(LotteryGameType.lotofacil),
+          4.25,
+        );
+        expect(find.text('Valor da aposta simples atualizado.'), findsOneWidget);
+
+        // Valor negativo via botão individual
+        final quinaFieldFinder = find.widgetWithText(
+          TextField,
+          'Valor da aposta simples (5)',
+        );
+        await tester.ensureVisible(quinaFieldFinder);
+        await tester.enterText(quinaFieldFinder, '-2,00');
+
+        final saveQuinaBtn = find.byTooltip('Salvar Quina');
+        await tester.ensureVisible(saveQuinaBtn);
+        await tester.tap(saveQuinaBtn);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Informe um valor válido maior ou igual a zero.'),
+          findsOneWidget,
+        );
+
+        // Valor não numérico via botão individual
+        await tester.ensureVisible(quinaFieldFinder);
+        await tester.enterText(quinaFieldFinder, 'abc');
+        await tester.ensureVisible(saveQuinaBtn);
+        await tester.tap(saveQuinaBtn);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Informe um valor numérico válido.'), findsOneWidget);
+        expect(tester.takeException(), isNull);
       },
     );
   });

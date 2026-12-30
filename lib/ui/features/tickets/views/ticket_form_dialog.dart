@@ -2,10 +2,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../domain/models/lottery_game_type.dart';
 import '../../../../domain/models/ticket.dart';
 import '../../../../domain/use_cases/bulk_game_parser.dart';
 import '../../../core/services/file_picker_service.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/lottery_selector.dart';
 import '../view_models/tickets_view_model.dart';
 import 'widgets/ticket_added_games_list.dart';
 import 'widgets/ticket_bolao_section.dart';
@@ -56,6 +58,7 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
   final TextEditingController _bulkController = TextEditingController();
   late final TicketBolaoController _bolaoController;
 
+  late LotteryGameType _selectedGameType;
   late List<TicketGame> _games;
 
   BulkParseResult _bulkParseResult = BulkParseResult(
@@ -70,6 +73,10 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
   void initState() {
     super.initState();
     final existing = widget.existingTicket;
+    _selectedGameType =
+        existing?.gameType ??
+        widget.viewModel.activeGameTypeFilter ??
+        LotteryGameType.megaSena;
 
     _titleController = TextEditingController(text: existing?.title ?? '');
     _notesController = TextEditingController(text: existing?.notes ?? '');
@@ -78,10 +85,13 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
     final initialTheoreticalCost = widget.viewModel.calculateTheoreticalCost(
       _games.map((game) => game.numbers.length).toList(growable: false),
       existing?.contestCount ?? 1,
+      gameType: _selectedGameType,
     );
     _bolaoController = TicketBolaoController(
       existingTicket: existing,
-      suggestedNextContest: widget.viewModel.suggestedNextContest,
+      suggestedNextContest: widget.viewModel.suggestedNextContestFor(
+        _selectedGameType,
+      ),
       initialTheoreticalCost: initialTheoreticalCost,
     );
   }
@@ -95,10 +105,31 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
     super.dispose();
   }
 
+  void _onGameTypeChanged(LotteryGameType next) {
+    if (next == _selectedGameType || widget.existingTicket != null) return;
+    setState(() {
+      _selectedGameType = next;
+      _games.clear();
+      _gamesError = null;
+      _importError = null;
+      _bulkController.clear();
+      _bulkParseResult = BulkParseResult(
+        validGames: const [],
+        errors: const [],
+      );
+      _bolaoController.startContestController.text = widget.viewModel
+          .suggestedNextContestFor(next)
+          .toString();
+    });
+    _bolaoController.contestCountController.text = '1';
+    _bolaoController.resetAmountToTheoretical(_computeTheoreticalCost());
+  }
+
   double _computeTheoreticalCost() {
     return widget.viewModel.calculateTheoreticalCost(
       _games.map((game) => game.numbers.length).toList(growable: false),
       _bolaoController.parsedContestCount,
+      gameType: _selectedGameType,
     );
   }
 
@@ -112,6 +143,7 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
         TicketGame(
           id: _uuid.v4(),
           numbers: numbers,
+          gameType: _selectedGameType,
         ),
       );
       _gamesError = null;
@@ -122,7 +154,10 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
   void _onBulkTextChanged(String text) {
     setState(() {
       _importError = null;
-      _bulkParseResult = widget.viewModel.parseBulkText(text);
+      _bulkParseResult = widget.viewModel.parseBulkGames(
+        text,
+        gameType: _selectedGameType,
+      );
     });
   }
 
@@ -136,6 +171,7 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
             id: _uuid.v4(),
             numbers: parsed.numbers,
             label: parsed.label,
+            gameType: _selectedGameType,
           ),
         );
       }
@@ -172,7 +208,10 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
 
       setState(() {
         _bulkController.text = content;
-        _bulkParseResult = widget.viewModel.parseBulkText(content);
+        _bulkParseResult = widget.viewModel.parseBulkGames(
+          content,
+          gameType: _selectedGameType,
+        );
       });
     } catch (error) {
       if (!mounted) return;
@@ -205,6 +244,7 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
 
     final ticket = Ticket(
       id: existing?.id ?? _uuid.v4(),
+      gameType: _selectedGameType,
       title: title.isEmpty ? null : title,
       startContest: _bolaoController.startContest,
       contestCount: _bolaoController.contestCount,
@@ -245,7 +285,7 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
       ),
       clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720, maxHeight: 860),
+        constraints: const BoxConstraints(maxWidth: 720, maxHeight: 940),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -286,6 +326,24 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (!isEditing) ...[
+                        LotteryFilterBar.requiredLottery(
+                          key: const Key('ticket_form_lottery_filter'),
+                          selected: _selectedGameType,
+                          onSelected: _onGameTypeChanged,
+                          useShortNames: true,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                      ] else ...[
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: LotteryModalityBadge(
+                            gameType: _selectedGameType,
+                            useFullName: true,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                      ],
                       Container(
                         padding: const EdgeInsets.all(AppSpacing.md),
                         decoration: BoxDecoration(
@@ -315,6 +373,7 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
                             TicketBolaoSection(
                               controller: _bolaoController,
                               computeTheoreticalCost: _computeTheoreticalCost,
+                              gameType: _selectedGameType,
                             ),
                             const SizedBox(height: AppSpacing.md),
                             TextFormField(
@@ -330,6 +389,7 @@ class _TicketFormDialogState extends State<TicketFormDialog> {
                       ),
                       const SizedBox(height: AppSpacing.md),
                       TicketGameInputSection(
+                        gameType: _selectedGameType,
                         bulkController: _bulkController,
                         bulkParseResult: _bulkParseResult,
                         importError: _importError,

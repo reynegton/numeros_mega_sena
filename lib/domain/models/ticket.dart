@@ -1,35 +1,47 @@
-/// Um jogo individual pertencente a um bilhete (6 a 20 dezenas únicas entre 1 e 60).
+import 'lottery_game_type.dart';
+
+/// Um jogo individual pertencente a um bilhete.
 class TicketGame {
   TicketGame({
     required this.id,
     required List<int> numbers,
     this.label,
-  }) : numbers = normalizeNumbers(numbers);
+    this.gameType = LotteryGameType.megaSena,
+  }) : numbers = normalizeNumbers(numbers, gameType: gameType);
 
   final String id;
 
-  /// Dezenas ordenadas, únicas e imutáveis (6 a 20 dezenas em 1..60).
+  /// Dezenas ordenadas, únicas e imutáveis dentro dos limites de [gameType].
   final List<int> numbers;
 
   final String? label;
 
-  /// Valida, ordena e torna imutável uma lista de dezenas de aposta (6..20, 1..60).
-  static List<int> normalizeNumbers(List<int> rawNumbers) {
-    if (rawNumbers.length < 6 || rawNumbers.length > 20) {
+  final LotteryGameType gameType;
+
+  /// Valida, ordena e torna imutável uma lista de dezenas de aposta conforme [gameType].
+  static List<int> normalizeNumbers(
+    List<int> rawNumbers, {
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) {
+    final spec = gameType.spec;
+    if (!spec.isValidBetSize(rawNumbers.length)) {
+      final rangeText = spec.minBetNumbers == spec.maxBetNumbers
+          ? 'exatamente ${spec.minBetNumbers}'
+          : 'entre ${spec.minBetNumbers} e ${spec.maxBetNumbers}';
       throw ArgumentError.value(
         rawNumbers,
         'numbers',
-        'A aposta deve ter entre 6 e 20 dezenas.',
+        'A aposta de ${spec.displayName} deve ter $rangeText dezenas.',
       );
     }
 
     final seen = <int>{};
     for (final number in rawNumbers) {
-      if (number < 1 || number > 60) {
+      if (!spec.isValidBall(number)) {
         throw ArgumentError.value(
           number,
           'numbers',
-          'As dezenas devem estar entre 1 e 60.',
+          'As dezenas de ${spec.displayName} devem estar entre ${spec.minBall} e ${spec.maxBall}.',
         );
       }
       if (!seen.add(number)) {
@@ -50,6 +62,7 @@ class TicketGame {
 class Ticket {
   Ticket({
     required this.id,
+    this.gameType = LotteryGameType.megaSena,
     this.title,
     required this.startContest,
     this.contestCount = 1,
@@ -82,6 +95,15 @@ class Ticket {
         'O bilhete deve conter ao menos um jogo.',
       );
     }
+    for (final game in this.games) {
+      if (game.gameType != gameType) {
+        throw ArgumentError.value(
+          game.gameType,
+          'games',
+          'Todos os jogos do bilhete devem pertencer à modalidade ${gameType.spec.displayName}.',
+        );
+      }
+    }
     if (totalShares < 1) {
       throw ArgumentError.value(
         totalShares,
@@ -106,6 +128,7 @@ class Ticket {
   }
 
   final String id;
+  final LotteryGameType gameType;
   final String? title;
   final int startContest;
   final int contestCount;

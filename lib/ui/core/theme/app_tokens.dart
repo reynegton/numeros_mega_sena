@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/lottery_game_type.dart';
+
 /// Semantic spacing tokens used across the UI layer.
 abstract final class AppSpacing {
   static const double xs = 4;
@@ -20,6 +22,44 @@ abstract final class AppRadius {
   static const double pill = 999;
 }
 
+/// Semantic accent color set for a specific lottery modality.
+@immutable
+class LotteryAccentColors {
+  const LotteryAccentColors({
+    required this.foreground,
+    required this.container,
+    required this.onContainer,
+  });
+
+  final Color foreground;
+  final Color container;
+  final Color onContainer;
+
+  static LotteryAccentColors lerp(
+    LotteryAccentColors a,
+    LotteryAccentColors b,
+    double t,
+  ) {
+    return LotteryAccentColors(
+      foreground: Color.lerp(a.foreground, b.foreground, t)!,
+      container: Color.lerp(a.container, b.container, t)!,
+      onContainer: Color.lerp(a.onContainer, b.onContainer, t)!,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is LotteryAccentColors &&
+            other.foreground == foreground &&
+            other.container == container &&
+            other.onContainer == onContainer);
+  }
+
+  @override
+  int get hashCode => Object.hash(foreground, container, onContainer);
+}
+
 /// Semantic color tokens registered as a [ThemeExtension] on [ThemeData].
 @immutable
 class AppColors extends ThemeExtension<AppColors> {
@@ -38,7 +78,35 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.onPositiveContainer,
     required this.onWarningContainer,
     required this.onManualContainer,
+    this.lotofacilAccent = _defaultLotofacilLight,
+    this.quinaAccent = _defaultQuinaLight,
+    this.lotomaniaAccent = _defaultLotomaniaLight,
+    this.duplaSenaAccent = _defaultDuplaSenaLight,
   });
+
+  static const LotteryAccentColors _defaultLotofacilLight = LotteryAccentColors(
+    foreground: Color(0xFF6E349A),
+    container: Color(0xFFF3ECF9),
+    onContainer: Color(0xFF4A1F6B),
+  );
+
+  static const LotteryAccentColors _defaultQuinaLight = LotteryAccentColors(
+    foreground: Color(0xFF1E4E9C),
+    container: Color(0xFFEAF1FC),
+    onContainer: Color(0xFF13346A),
+  );
+
+  static const LotteryAccentColors _defaultLotomaniaLight = LotteryAccentColors(
+    foreground: Color(0xFFA84300),
+    container: Color(0xFFFCF0E6),
+    onContainer: Color(0xFF702B00),
+  );
+
+  static const LotteryAccentColors _defaultDuplaSenaLight = LotteryAccentColors(
+    foreground: Color(0xFF9B1C31),
+    container: Color(0xFFFCECEF),
+    onContainer: Color(0xFF6B1221),
+  );
 
   final Color canvas;
   final Color card;
@@ -54,6 +122,10 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color onPositiveContainer;
   final Color onWarningContainer;
   final Color onManualContainer;
+  final LotteryAccentColors lotofacilAccent;
+  final LotteryAccentColors quinaAccent;
+  final LotteryAccentColors lotomaniaAccent;
+  final LotteryAccentColors duplaSenaAccent;
 
   static const AppColors light = AppColors(
     canvas: Color(0xFFF6F7F6),
@@ -70,6 +142,10 @@ class AppColors extends ThemeExtension<AppColors> {
     onPositiveContainer: Color(0xFF064E31),
     onWarningContainer: Color(0xFF6E4809),
     onManualContainer: Color(0xFF153E59),
+    lotofacilAccent: _defaultLotofacilLight,
+    quinaAccent: _defaultQuinaLight,
+    lotomaniaAccent: _defaultLotomaniaLight,
+    duplaSenaAccent: _defaultDuplaSenaLight,
   );
 
   static const AppColors dark = AppColors(
@@ -87,7 +163,40 @@ class AppColors extends ThemeExtension<AppColors> {
     onPositiveContainer: Color(0xFFB7F2D4),
     onWarningContainer: Color(0xFFF8DFA8),
     onManualContainer: Color(0xFFCBE6F7),
+    lotofacilAccent: LotteryAccentColors(
+      foreground: Color(0xFFC792F5),
+      container: Color(0xFF261833),
+      onContainer: Color(0xFFEBD9FC),
+    ),
+    quinaAccent: LotteryAccentColors(
+      foreground: Color(0xFF7FB0FF),
+      container: Color(0xFF15243A),
+      onContainer: Color(0xFFD6E6FF),
+    ),
+    lotomaniaAccent: LotteryAccentColors(
+      foreground: Color(0xFFF5A060),
+      container: Color(0xFF2E1E12),
+      onContainer: Color(0xFFFCE2CC),
+    ),
+    duplaSenaAccent: LotteryAccentColors(
+      foreground: Color(0xFFF28496),
+      container: Color(0xFF30171C),
+      onContainer: Color(0xFFFCD6DC),
+    ),
   );
+
+  /// Returns the semantic accent palette for [gameType].
+  LotteryAccentColors accentFor(LotteryGameType gameType) => switch (gameType) {
+    LotteryGameType.megaSena => LotteryAccentColors(
+      foreground: positive,
+      container: positiveContainer,
+      onContainer: onPositiveContainer,
+    ),
+    LotteryGameType.lotofacil => lotofacilAccent,
+    LotteryGameType.quina => quinaAccent,
+    LotteryGameType.lotomania => lotomaniaAccent,
+    LotteryGameType.duplaSena => duplaSenaAccent,
+  };
 
   /// Safely resolves [AppColors] from [context], falling back to [light] or
   /// [dark] according to [ThemeData.brightness] when isolated tests omit the
@@ -114,6 +223,10 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? onPositiveContainer,
     Color? onWarningContainer,
     Color? onManualContainer,
+    LotteryAccentColors? lotofacilAccent,
+    LotteryAccentColors? quinaAccent,
+    LotteryAccentColors? lotomaniaAccent,
+    LotteryAccentColors? duplaSenaAccent,
   }) {
     return AppColors(
       canvas: canvas ?? this.canvas,
@@ -130,6 +243,10 @@ class AppColors extends ThemeExtension<AppColors> {
       onPositiveContainer: onPositiveContainer ?? this.onPositiveContainer,
       onWarningContainer: onWarningContainer ?? this.onWarningContainer,
       onManualContainer: onManualContainer ?? this.onManualContainer,
+      lotofacilAccent: lotofacilAccent ?? this.lotofacilAccent,
+      quinaAccent: quinaAccent ?? this.quinaAccent,
+      lotomaniaAccent: lotomaniaAccent ?? this.lotomaniaAccent,
+      duplaSenaAccent: duplaSenaAccent ?? this.duplaSenaAccent,
     );
   }
 
@@ -173,6 +290,26 @@ class AppColors extends ThemeExtension<AppColors> {
         other.onManualContainer,
         t,
       )!,
+      lotofacilAccent: LotteryAccentColors.lerp(
+        lotofacilAccent,
+        other.lotofacilAccent,
+        t,
+      ),
+      quinaAccent: LotteryAccentColors.lerp(
+        quinaAccent,
+        other.quinaAccent,
+        t,
+      ),
+      lotomaniaAccent: LotteryAccentColors.lerp(
+        lotomaniaAccent,
+        other.lotomaniaAccent,
+        t,
+      ),
+      duplaSenaAccent: LotteryAccentColors.lerp(
+        duplaSenaAccent,
+        other.duplaSenaAccent,
+        t,
+      ),
     );
   }
 }

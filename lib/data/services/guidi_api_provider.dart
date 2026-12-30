@@ -1,6 +1,7 @@
 import 'package:http/http.dart' as http;
 
 import '../../domain/models/draw_result.dart';
+import '../../domain/models/lottery_game_type.dart';
 import 'caixa_api_provider.dart';
 import 'lottery_api_provider.dart';
 
@@ -13,6 +14,10 @@ class GuidiApiProvider implements LotteryApiProvider {
 
   static const String baseUrl = 'https://api.guidi.dev.br/loteria/megasena';
 
+  /// Retorna a URL base do espelho Guidi para [gameType].
+  static String baseUrlFor(LotteryGameType gameType) =>
+      'https://api.guidi.dev.br/loteria/${gameType.apiSlug}';
+
   final http.Client _client;
   final Duration timeout;
 
@@ -20,8 +25,10 @@ class GuidiApiProvider implements LotteryApiProvider {
   String get name => 'Guidi';
 
   @override
-  Future<DrawResult> fetchLatest() async {
-    final uri = Uri.parse('$baseUrl/ultimo');
+  Future<DrawResult> fetchLatest({
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) async {
+    final uri = Uri.parse('${baseUrlFor(gameType)}/ultimo');
     final response = await getLotteryResponse(
       _client,
       uri,
@@ -29,12 +36,15 @@ class GuidiApiProvider implements LotteryApiProvider {
       headers: defaultLotteryHeaders,
     );
     final json = decodeLotteryJsonMap(response, providerName: name, uri: uri);
-    return CaixaApiProvider.parseCaixaJson(json);
+    return CaixaApiProvider.parseCaixaJson(json, gameType: gameType);
   }
 
   @override
-  Future<DrawResult> fetchByContest(int contestNumber) async {
-    final uri = Uri.parse('$baseUrl/$contestNumber');
+  Future<DrawResult> fetchByContest(
+    int contestNumber, {
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) async {
+    final uri = Uri.parse('${baseUrlFor(gameType)}/$contestNumber');
     final response = await getLotteryResponse(
       _client,
       uri,
@@ -42,6 +52,6 @@ class GuidiApiProvider implements LotteryApiProvider {
       headers: defaultLotteryHeaders,
     );
     final json = decodeLotteryJsonMap(response, providerName: name, uri: uri);
-    return CaixaApiProvider.parseCaixaJson(json);
+    return CaixaApiProvider.parseCaixaJson(json, gameType: gameType);
   }
 }

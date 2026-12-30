@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../domain/models/lottery_game_type.dart';
 import '../../../../../domain/use_cases/bulk_game_parser.dart';
-import '../../../../../domain/use_cases/prize_calculator.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/widgets/app_banner.dart';
 import '../../../../core/widgets/volante_grid.dart';
@@ -12,6 +12,7 @@ enum _GameInputTab { volante, bulk }
 class TicketGameInputSection extends StatefulWidget {
   const TicketGameInputSection({
     super.key,
+    this.gameType = LotteryGameType.megaSena,
     required this.bulkController,
     required this.bulkParseResult,
     required this.importError,
@@ -21,6 +22,7 @@ class TicketGameInputSection extends StatefulWidget {
     required this.onAddValidBulkGames,
   });
 
+  final LotteryGameType gameType;
   final TextEditingController bulkController;
   final BulkParseResult bulkParseResult;
   final String? importError;
@@ -37,13 +39,36 @@ class _TicketGameInputSectionState extends State<TicketGameInputSection> {
   _GameInputTab _activeTab = _GameInputTab.volante;
   List<int> _volanteSelection = const [];
 
+  @override
+  void didUpdateWidget(covariant TicketGameInputSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.gameType != widget.gameType && _volanteSelection.isNotEmpty) {
+      _volanteSelection = const [];
+    }
+  }
+
   void _handleAddVolante() {
-    if (_volanteSelection.length < PrizeCalculator.minNumbers ||
-        _volanteSelection.length > PrizeCalculator.maxNumbers) {
+    final spec = widget.gameType.spec;
+    if (!spec.isValidBetSize(_volanteSelection.length)) {
       return;
     }
     widget.onAddVolanteGame(_volanteSelection);
     setState(() => _volanteSelection = const []);
+  }
+
+  String _bulkHintFor(LotteryGameType gameType) {
+    return switch (gameType) {
+      LotteryGameType.megaSena =>
+        'Ex.:\n01 05 12 23 34 45\nJogo B: 02, 04, 06, 08, 10, 12',
+      LotteryGameType.lotofacil =>
+        'Ex.:\n01 02 03 04 05 06 07 08 09 10 11 12 13 14 15',
+      LotteryGameType.quina =>
+        'Ex.:\n05 12 23 44 78\nJogo B: 01, 10, 20, 30, 80',
+      LotteryGameType.lotomania =>
+        'Cole 50 dezenas por linha (00 a 99)',
+      LotteryGameType.duplaSena =>
+        'Ex.:\n01 05 12 23 34 45\nJogo B: 02, 04, 06, 08, 10, 50',
+    };
   }
 
   @override
@@ -51,6 +76,7 @@ class _TicketGameInputSectionState extends State<TicketGameInputSection> {
     final theme = Theme.of(context);
     final colors = AppColors.of(context);
     final bulkParseResult = widget.bulkParseResult;
+    final spec = widget.gameType.spec;
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -98,17 +124,17 @@ class _TicketGameInputSectionState extends State<TicketGameInputSection> {
           const SizedBox(height: AppSpacing.md),
           if (_activeTab == _GameInputTab.volante) ...[
             VolanteGrid(
+              gameType: widget.gameType,
               selectedNumbers: _volanteSelection.toSet(),
-              minSelection: PrizeCalculator.minNumbers,
-              maxSelection: PrizeCalculator.maxNumbers,
+              minSelection: spec.minBetNumbers,
+              maxSelection: spec.maxBetNumbers,
               onChanged: (next) => setState(() => _volanteSelection = next),
             ),
             const SizedBox(height: AppSpacing.md),
             Align(
               alignment: Alignment.centerRight,
               child: FilledButton.tonalIcon(
-                onPressed:
-                    _volanteSelection.length >= PrizeCalculator.minNumbers
+                onPressed: spec.isValidBetSize(_volanteSelection.length)
                     ? _handleAddVolante
                     : null,
                 icon: const Icon(Icons.add),
@@ -122,8 +148,7 @@ class _TicketGameInputSectionState extends State<TicketGameInputSection> {
               decoration: InputDecoration(
                 fillColor: colors.card,
                 labelText: 'Cole seus jogos (um por linha)',
-                hintText:
-                    'Ex.:\n01 05 12 23 34 45\nJogo B: 02, 04, 06, 08, 10, 12',
+                hintText: _bulkHintFor(widget.gameType),
                 alignLabelWithHint: true,
               ),
               onChanged: widget.onBulkTextChanged,

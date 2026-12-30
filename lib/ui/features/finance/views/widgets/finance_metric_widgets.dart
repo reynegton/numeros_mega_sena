@@ -69,12 +69,18 @@ class FinanceSummaryStrip extends StatelessWidget {
     required this.quinas,
     required this.quadras,
     required this.tickets,
+    this.checkedContestsCount,
+    this.pendingContestsCount,
+    this.showSenaTiers = true,
   });
 
   final int senas;
   final int quinas;
   final int quadras;
   final int tickets;
+  final int? checkedContestsCount;
+  final int? pendingContestsCount;
+  final bool showSenaTiers;
 
   @override
   Widget build(BuildContext context) {
@@ -98,12 +104,18 @@ class FinanceSummaryStrip extends StatelessWidget {
       );
     }
 
-    final items = [
-      item('Senas: $senas'),
-      item('Quinas: $quinas'),
-      item('Quadras: $quadras'),
-      item('Bilhetes: $tickets'),
-    ];
+    final items = showSenaTiers
+        ? [
+            item('Senas: $senas'),
+            item('Quinas: $quinas'),
+            item('Quadras: $quadras'),
+            item('Bilhetes: $tickets'),
+          ]
+        : [
+            item('Bilhetes: $tickets'),
+            item('Concursos conferidos: ${checkedContestsCount ?? 0}'),
+            item('Aguardando sorteio: ${pendingContestsCount ?? 0}'),
+          ];
 
     return Container(
       width: double.infinity,
@@ -121,13 +133,10 @@ class FinanceSummaryStrip extends StatelessWidget {
           if (constraints.maxWidth >= 520) {
             return Row(
               children: [
-                Expanded(child: items[0]),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(child: items[1]),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(child: items[2]),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(child: items[3]),
+                for (var i = 0; i < items.length; i++) ...[
+                  if (i > 0) const SizedBox(width: AppSpacing.md),
+                  Expanded(child: items[i]),
+                ],
               ],
             );
           }
@@ -146,8 +155,11 @@ class FinanceSummaryStrip extends StatelessWidget {
               Row(
                 children: [
                   Expanded(child: items[2]),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(child: items[3]),
+                  if (items.length > 3) ...[
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(child: items[3]),
+                  ] else
+                    const Expanded(child: SizedBox.shrink()),
                 ],
               ),
             ],

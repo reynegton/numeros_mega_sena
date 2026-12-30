@@ -14,6 +14,7 @@ import 'data/services/backup_service.dart';
 import 'data/services/lottery_api_service.dart';
 import 'ui/core/navigation/app_router.dart';
 import 'ui/core/services/file_picker_service.dart';
+import 'ui/core/state/active_lottery_controller.dart';
 import 'ui/core/theme/app_theme.dart';
 import 'ui/features/dashboard/view_models/dashboard_view_model.dart';
 import 'ui/features/draws/view_models/draws_view_model.dart';
@@ -24,7 +25,7 @@ import 'ui/features/settings/view_models/app_update_view_model.dart';
 import 'ui/features/settings/view_models/settings_view_model.dart';
 import 'ui/features/tickets/view_models/tickets_view_model.dart';
 
-/// Widget raiz do aplicativo Mega-Sena Conferência.
+/// Widget raiz do aplicativo Loteria Conferência.
 class MegaSenaApp extends StatefulWidget {
   const MegaSenaApp({
     super.key,
@@ -125,6 +126,11 @@ class _MegaSenaAppState extends State<MegaSenaApp> {
         Provider<TicketRepository>.value(value: _ticketRepository),
         Provider<FavoriteGameRepository>.value(value: _favoriteGameRepository),
         Provider<SettingsRepository>.value(value: _settingsRepository),
+        ChangeNotifierProvider<ActiveLotteryController>(
+          create: (_) => ActiveLotteryController(
+            settingsRepository: _settingsRepository,
+          ),
+        ),
         ChangeNotifierProvider<DashboardViewModel>(
           create: (_) => DashboardViewModel(
             drawRepository: _drawRepository,
@@ -194,7 +200,7 @@ class _MegaSenaAppState extends State<MegaSenaApp> {
             snapshot.data ?? SettingsRepository.defaultThemeMode,
           );
           return MaterialApp.router(
-            title: 'Mega-Sena Conferência',
+            title: 'Loteria Conferência',
             debugShowCheckedModeBanner: false,
             theme: AppTheme.light,
             darkTheme: AppTheme.dark,

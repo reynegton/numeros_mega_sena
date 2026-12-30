@@ -7,6 +7,7 @@ import '../../../../data/repositories/settings_repository.dart';
 import '../../../../data/repositories/ticket_repository.dart';
 import '../../../../domain/models/check_result.dart';
 import '../../../../domain/models/draw_result.dart';
+import '../../../../domain/models/lottery_game_type.dart';
 import '../../../../domain/models/ticket.dart';
 import '../../../../domain/use_cases/bulk_game_parser.dart';
 import '../../../../domain/use_cases/check_ticket_use_case.dart';
@@ -39,7 +40,8 @@ class TicketsViewModel extends ChangeNotifier {
     this._checkTicketUseCase = const CheckTicketUseCase(),
     this._bulkGameParser = const BulkGameParser(),
     this._prizeCalculator = const PrizeCalculator(),
-  }) {
+    LotteryGameType? initialGameTypeFilter,
+  }) : _activeGameTypeFilter = initialGameTypeFilter {
     _ticketsSubscription = _ticketRepository.watchAllTickets().listen(
       (items) {
         _tickets = items;
@@ -55,14 +57,10 @@ class TicketsViewModel extends ChangeNotifier {
 
     _drawsSubscription = _drawRepository.watchAllDraws().listen(
       (draws) {
-        _drawsByContest = {
-          for (final draw in draws) draw.contestNumber: draw,
-        };
-        _latestContestNumber = draws.isEmpty
-            ? null
-            : draws
-                  .map((draw) => draw.contestNumber)
-                  .reduce((a, b) => a > b ? a : b);
+        _drawsByKey = Map.unmodifiable({
+          for (final draw in draws) (draw.gameType, draw.contestNumber): draw,
+        });
+        _rebuildDrawsDerived();
         _notifyIfAlive();
       },
       onError: (Object error) {
@@ -71,9 +69,9 @@ class TicketsViewModel extends ChangeNotifier {
       },
     );
 
-    _priceSubscription = _settingsRepository.watchSimpleBetPrice().listen(
-      (price) {
-        _simpleBetPrice = price;
+    _priceSubscription = _settingsRepository.watchAllSimpleBetPrices().listen(
+      (prices) {
+        _simpleBetPrices = Map.unmodifiable(prices);
         _notifyIfAlive();
       },
       onError: (Object error) {
@@ -92,13 +90,19 @@ class TicketsViewModel extends ChangeNotifier {
 
   StreamSubscription<List<Ticket>>? _ticketsSubscription;
   StreamSubscription<List<DrawResult>>? _drawsSubscription;
-  StreamSubscription<double>? _priceSubscription;
+  StreamSubscription<Map<LotteryGameType, double>>? _priceSubscription;
 
   List<Ticket> _tickets = const [];
+  Map<(LotteryGameType, int), DrawResult> _drawsByKey = const {};
   Map<int, DrawResult> _drawsByContest = const {};
-  double _simpleBetPrice = PrizeCalculator.defaultSimpleBetPrice;
+  Map<LotteryGameType, double> _simpleBetPrices =
+      Map<LotteryGameType, double>.unmodifiable({
+        for (final gameType in LotteryGameType.values)
+          gameType: gameType.spec.defaultSimpleBetPrice,
+      });
   int? _latestContestNumber;
   TicketFilter _activeFilter = TicketFilter.all;
+  LotteryGameType? _activeGameTypeFilter;
   bool _hasLoadedTickets = false;
   String? _errorMessage;
   bool _disposed = false;
@@ -106,28 +110,53 @@ class TicketsViewModel extends ChangeNotifier {
   /// Lista completa de bilhetes persistidos.
   List<Ticket> get tickets => List.unmodifiable(_tickets);
 
-  /// Mapa de sorteios indexado por número do concurso.
-  Map<int, DrawResult> get drawsByContest => Map.unmodifiable(_drawsByContest);
+  /// Mapa de sorteios indexado por `(gameType, contestNumber)` sem colisão entre modalidades.
+  Map<(LotteryGameType, int), DrawResult> get drawsByKey => _drawsByKey;
 
-  /// Valor atual da aposta simples de 6 dezenas.
-  double get simpleBetPrice => _simpleBetPrice;
+  /// Mapa de sorteios indexado por número do concurso da modalidade filtrada (ou Mega-Sena).
+  Map<int, DrawResult> get drawsByContest => _drawsByContest;
 
-  /// Filtro ativo na listagem.
+  /// Mapa com o preço configurado da aposta simples para cada modalidade.
+  Map<LotteryGameType, double> get simpleBetPrices => _simpleBetPrices;
+
+  /// Valor atual da aposta simples para [gameType].
+  double simpleBetPriceFor(LotteryGameType gameType) =>
+      _simpleBetPrices[gameType] ?? gameType.spec.defaultSimpleBetPrice;
+
+  /// Valor atual da aposta simples da modalidade filtrada (ou Mega-Sena).
+  double get simpleBetPrice =>
+      simpleBetPriceFor(_activeGameTypeFilter ?? LotteryGameType.megaSena);
+
+  /// Filtro de tipo de aposta ativo na listagem.
   TicketFilter get activeFilter => _activeFilter;
 
-  /// Maior número de concurso disponível localmente.
+  /// Filtro de modalidade de loteria ativo na listagem (`null` = Todas).
+  LotteryGameType? get activeGameTypeFilter => _activeGameTypeFilter;
+
+  /// Maior número de concurso disponível localmente para a modalidade filtrada (ou Mega-Sena).
   int? get latestContestNumber => _latestContestNumber;
 
-  /// Próximo concurso sugerido ao cadastrar um novo bilhete.
-  int get suggestedNextContest {
-    final latest = _latestContestNumber;
-    if (latest == null) return 1;
-    final latestDraw = _drawsByContest[latest];
-    final nextFromApi = latestDraw?.nextContestNumber;
-    if (nextFromApi != null && nextFromApi > latest) {
+  /// Próximo concurso sugerido ao cadastrar um novo bilhete na modalidade filtrada (ou Mega-Sena).
+  int get suggestedNextContest =>
+      suggestedNextContestFor(_activeGameTypeFilter ?? LotteryGameType.megaSena);
+
+  /// Próximo concurso sugerido para [gameType].
+  int suggestedNextContestFor(LotteryGameType gameType) {
+    DrawResult? latestDraw;
+    for (final entry in _drawsByKey.entries) {
+      if (entry.key.$1 != gameType) continue;
+      final candidate = entry.value;
+      if (latestDraw == null ||
+          candidate.contestNumber > latestDraw.contestNumber) {
+        latestDraw = candidate;
+      }
+    }
+    if (latestDraw == null) return 1;
+    final nextFromApi = latestDraw.nextContestNumber;
+    if (nextFromApi != null && nextFromApi > latestDraw.contestNumber) {
       return nextFromApi;
     }
-    return latest + 1;
+    return latestDraw.contestNumber + 1;
   }
 
   /// Indica se a primeira carga de bilhetes já foi concluída.
@@ -136,18 +165,22 @@ class TicketsViewModel extends ChangeNotifier {
   /// Última mensagem de erro reportada pelos streams, se houver.
   String? get errorMessage => _errorMessage;
 
-  /// Lista de bilhetes filtrada de acordo com [activeFilter].
+  /// Lista de bilhetes filtrada por [activeGameTypeFilter] e [activeFilter].
   List<Ticket> get filteredTickets {
+    final Iterable<Ticket> byGameType = _activeGameTypeFilter == null
+        ? _tickets
+        : _tickets.where((t) => t.gameType == _activeGameTypeFilter);
+
     return switch (_activeFilter) {
-      TicketFilter.all => List.unmodifiable(_tickets),
+      TicketFilter.all => List.unmodifiable(byGameType),
       TicketFilter.single => List.unmodifiable(
-        _tickets.where((t) => !t.isTeimosinha && !t.isBolao),
+        byGameType.where((t) => !t.isTeimosinha && !t.isBolao),
       ),
       TicketFilter.teimosinha => List.unmodifiable(
-        _tickets.where((t) => t.isTeimosinha),
+        byGameType.where((t) => t.isTeimosinha),
       ),
       TicketFilter.bolao => List.unmodifiable(
-        _tickets.where((t) => t.isBolao),
+        byGameType.where((t) => t.isBolao),
       ),
     };
   }
@@ -160,10 +193,18 @@ class TicketsViewModel extends ChangeNotifier {
     return null;
   }
 
-  /// Altera o filtro ativo e notifica os ouvintes.
+  /// Altera o filtro de tipo de aposta ativo e notifica os ouvintes.
   void setFilter(TicketFilter filter) {
     if (_activeFilter == filter) return;
     _activeFilter = filter;
+    _notifyIfAlive();
+  }
+
+  /// Altera o filtro de modalidade de loteria ativo (`null` = Todas) e notifica os ouvintes.
+  void setGameTypeFilter(LotteryGameType? gameType) {
+    if (_activeGameTypeFilter == gameType) return;
+    _activeGameTypeFilter = gameType;
+    _rebuildDrawsDerived();
     _notifyIfAlive();
   }
 
@@ -177,27 +218,43 @@ class TicketsViewModel extends ChangeNotifier {
     return _ticketRepository.deleteTicket(id);
   }
 
-  /// Analisa texto em lote usando [BulkGameParser].
-  BulkParseResult parseBulkText(String text) {
-    return _bulkGameParser.parse(text);
+  /// Analisa texto em lote usando [BulkGameParser] para a modalidade informada.
+  BulkParseResult parseBulkText(
+    String text, {
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) {
+    return _bulkGameParser.parse(text, gameType: gameType);
   }
 
-  /// Calcula o custo teórico total para os tamanhos de jogos e concursos informados.
-  double calculateTheoreticalCost(List<int> gameSizes, int contestCount) {
+  /// Alias explícito para parsing em lote por modalidade.
+  BulkParseResult parseBulkGames(
+    String text, {
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) {
+    return parseBulkText(text, gameType: gameType);
+  }
+
+  /// Calcula o custo teórico total para os tamanhos de jogos, concursos e modalidade informados.
+  double calculateTheoreticalCost(
+    List<int> gameSizes,
+    int contestCount, {
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) {
     if (gameSizes.isEmpty) return 0.0;
     final effectiveContestCount = contestCount < 1 ? 1 : contestCount;
     return _prizeCalculator.calculateTicketTheoreticalCost(
       gameNumberCounts: gameSizes,
       contestCount: effectiveContestCount,
-      simpleBetPrice: _simpleBetPrice,
+      simpleBetPrice: simpleBetPriceFor(gameType),
+      gameType: gameType,
     );
   }
 
-  /// Confere [ticket] para cada concurso coberto por ele.
+  /// Confere [ticket] para cada concurso coberto por ele na sua respectiva modalidade.
   List<TicketContestStatus> checkTicketForContests(Ticket ticket) {
     return ticket.coveredContests
         .map((contest) {
-          final draw = _drawsByContest[contest];
+          final draw = _drawsByKey[(ticket.gameType, contest)];
           final check = draw == null
               ? null
               : _checkTicketUseCase.checkTicketAgainstDraw(
@@ -211,6 +268,22 @@ class TicketsViewModel extends ChangeNotifier {
           );
         })
         .toList(growable: false);
+  }
+
+  void _rebuildDrawsDerived() {
+    final targetType = _activeGameTypeFilter ?? LotteryGameType.megaSena;
+    final byContest = <int, DrawResult>{};
+    int? maxContest;
+    for (final entry in _drawsByKey.entries) {
+      if (entry.key.$1 != targetType) continue;
+      final contest = entry.key.$2;
+      byContest[contest] = entry.value;
+      if (maxContest == null || contest > maxContest) {
+        maxContest = contest;
+      }
+    }
+    _drawsByContest = Map.unmodifiable(byContest);
+    _latestContestNumber = maxContest;
   }
 
   void _notifyIfAlive() {

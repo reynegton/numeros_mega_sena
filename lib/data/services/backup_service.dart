@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../../domain/models/draw_result.dart';
 import '../../domain/models/favorite_game.dart';
+import '../../domain/models/lottery_game_type.dart';
 import '../../domain/models/ticket.dart';
 
 /// Snapshot completo e versionado dos dados do usuário para backup/restauração.
@@ -18,7 +19,7 @@ class AppBackupSnapshot {
        manualDraws = List.unmodifiable(manualDraws),
        settings = Map.unmodifiable(settings);
 
-  static const int currentSchemaVersion = 1;
+  static const int currentSchemaVersion = 2;
 
   final int schemaVersion;
   final DateTime exportedAt;
@@ -47,7 +48,7 @@ class BackupService {
   static const String _csvHeader =
       'id,titulo,concurso_inicial,qtd_concursos,bolao,total_cotas,minhas_cotas,valor_pago,criado_em,jogo_rotulo,dezenas,observacoes';
 
-  /// Serializa os dados do usuário em JSON formatado com `schemaVersion: 1`.
+  /// Serializa os dados do usuário em JSON formatado com `schemaVersion: 2`.
   ///
   /// Resultados com `isSimulation == true` ou `source != DrawSource.manual`
   /// são ignorados ao serializar `manualDraws`.
@@ -96,10 +97,11 @@ class BackupService {
     }
 
     final schemaVersion = _requireInt(decoded, 'schemaVersion');
-    if (schemaVersion != AppBackupSnapshot.currentSchemaVersion) {
+    if (schemaVersion != 1 &&
+        schemaVersion != AppBackupSnapshot.currentSchemaVersion) {
       throw BackupFormatException(
         'Versão de schema incompatível: $schemaVersion '
-        '(esperado: ${AppBackupSnapshot.currentSchemaVersion}).',
+        '(esperado: 1 ou ${AppBackupSnapshot.currentSchemaVersion}).',
       );
     }
 
@@ -160,6 +162,7 @@ class BackupService {
   Map<String, Object?> _ticketToJson(Ticket ticket) {
     return <String, Object?>{
       'id': ticket.id,
+      'gameType': ticket.gameType.apiSlug,
       'title': ticket.title,
       'startContest': ticket.startContest,
       'contestCount': ticket.contestCount,
@@ -184,6 +187,7 @@ class BackupService {
   Map<String, Object?> _favoriteToJson(FavoriteGame favorite) {
     return <String, Object?>{
       'id': favorite.id,
+      'gameType': favorite.gameType.apiSlug,
       'name': favorite.name,
       'numbers': favorite.numbers,
       'createdAt': favorite.createdAt.toIso8601String(),
@@ -193,8 +197,10 @@ class BackupService {
 
   Map<String, Object?> _drawToJson(DrawResult draw) {
     return <String, Object?>{
+      'gameType': draw.gameType.apiSlug,
       'contestNumber': draw.contestNumber,
       'numbers': draw.numbers,
+      'secondaryNumbers': draw.secondaryNumbers,
       'source': draw.source.name,
       'isSimulation': false,
       'drawDate': draw.drawDate?.toIso8601String(),
@@ -206,6 +212,10 @@ class BackupService {
       'senaWinners': draw.senaWinners,
       'quinaWinners': draw.quinaWinners,
       'quadraWinners': draw.quadraWinners,
+      'prizeTiers': draw.prizeTiers?.map(_prizeTierToJson).toList(),
+      'secondaryPrizeTiers': draw.secondaryPrizeTiers
+          ?.map(_prizeTierToJson)
+          .toList(),
       'nextContestNumber': draw.nextContestNumber,
       'nextDrawDate': draw.nextDrawDate?.toIso8601String(),
       'estimatedNextPrize': draw.estimatedNextPrize,
@@ -213,14 +223,26 @@ class BackupService {
     };
   }
 
+  Map<String, Object?> _prizeTierToJson(PrizeTierResult tier) {
+    return <String, Object?>{
+      'tier': tier.tier,
+      'hitCount': tier.hitCount,
+      'label': tier.label,
+      'winners': tier.winners,
+      'prize': tier.prize,
+    };
+  }
+
   Ticket _ticketFromJson(Object? raw) {
     final map = _requireMap(raw, 'bilhete');
     try {
+      final gameType = _parseGameType(map);
       final games = _requireList(map, 'games')
-          .map(_ticketGameFromJson)
+          .map((item) => _ticketGameFromJson(item, gameType: gameType))
           .toList();
       return Ticket(
         id: _requireString(map, 'id'),
+        gameType: gameType,
         title: _optionalString(map, 'title'),
         startContest: _requireInt(map, 'startContest'),
         contestCount: _optionalInt(map, 'contestCount') ?? 1,
@@ -237,13 +259,20 @@ class BackupService {
     }
   }
 
-  TicketGame _ticketGameFromJson(Object? raw) {
+  TicketGame _ticketGameFromJson(
+    Object? raw, {
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) {
     final map = _requireMap(raw, 'jogo do bilhete');
     try {
+      final effectiveGameType = map.containsKey('gameType')
+          ? _parseGameType(map)
+          : gameType;
       return TicketGame(
         id: _requireString(map, 'id'),
         numbers: _requireIntList(map, 'numbers'),
         label: _optionalString(map, 'label'),
+        gameType: effectiveGameType,
       );
     } on ArgumentError catch (e) {
       throw BackupFormatException('Jogo inválido: ${e.message}');
@@ -259,6 +288,7 @@ class BackupService {
         numbers: _requireIntList(map, 'numbers'),
         createdAt: _requireDateTime(map, 'createdAt'),
         notes: _optionalString(map, 'notes'),
+        gameType: _parseGameType(map),
       );
     } on ArgumentError catch (e) {
       throw BackupFormatException('Favorito inválido: ${e.message}');
@@ -286,6 +316,8 @@ class BackupService {
         contestNumber: _requireInt(map, 'contestNumber'),
         numbers: _requireIntList(map, 'numbers'),
         source: DrawSource.manual,
+        gameType: _parseGameType(map),
+        secondaryNumbers: _optionalIntList(map, 'secondaryNumbers'),
         isSimulation: false,
         drawDate: _optionalDateTime(map, 'drawDate'),
         drawOrder: _optionalIntList(map, 'drawOrder'),
@@ -296,6 +328,11 @@ class BackupService {
         senaWinners: _optionalInt(map, 'senaWinners'),
         quinaWinners: _optionalInt(map, 'quinaWinners'),
         quadraWinners: _optionalInt(map, 'quadraWinners'),
+        prizeTiers: _optionalPrizeTierList(map, 'prizeTiers'),
+        secondaryPrizeTiers: _optionalPrizeTierList(
+          map,
+          'secondaryPrizeTiers',
+        ),
         nextContestNumber: _optionalInt(map, 'nextContestNumber'),
         nextDrawDate: _optionalDateTime(map, 'nextDrawDate'),
         estimatedNextPrize: _optionalDouble(map, 'estimatedNextPrize'),
@@ -304,6 +341,49 @@ class BackupService {
     } on ArgumentError catch (e) {
       throw BackupFormatException('Sorteio manual inválido: ${e.message}');
     }
+  }
+
+  LotteryGameType _parseGameType(Map<String, dynamic> map) {
+    final raw = _optionalString(map, 'gameType');
+    if (raw == null) {
+      return LotteryGameType.megaSena;
+    }
+    final parsed = LotteryGameType.tryFromSlug(raw);
+    if (parsed == null) {
+      throw BackupFormatException(
+        'Modalidade de loteria desconhecida: "$raw".',
+      );
+    }
+    return parsed;
+  }
+
+  List<PrizeTierResult>? _optionalPrizeTierList(
+    Map<String, dynamic> map,
+    String key,
+  ) {
+    final value = map[key];
+    if (value == null) return null;
+    if (value is! List<Object?>) {
+      throw BackupFormatException(
+        'Campo "$key" inválido: esperada uma lista de faixas ou null.',
+      );
+    }
+    return value.map((item) {
+      final tierMap = _requireMap(item, 'faixa de premiação');
+      final rawLabel = tierMap['label'];
+      if (rawLabel is! String) {
+        throw const BackupFormatException(
+          'Campo "label" inválido em faixa de premiação: esperada uma string.',
+        );
+      }
+      return PrizeTierResult(
+        tier: _requireInt(tierMap, 'tier'),
+        hitCount: _requireInt(tierMap, 'hitCount'),
+        label: rawLabel,
+        winners: _optionalInt(tierMap, 'winners'),
+        prize: _optionalDouble(tierMap, 'prize'),
+      );
+    }).toList();
   }
 
   Map<String, String> _requireSettings(

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../domain/models/draw_result.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/divergence_alert_banner.dart';
+import '../../../core/widgets/lottery_selector.dart';
 import '../../../core/widgets/page_scaffold.dart';
 import '../view_models/draws_view_model.dart';
 import 'manual_draw_dialog.dart';
@@ -42,6 +43,7 @@ class _DrawsViewState extends State<DrawsView> {
       builder: (_) => ManualDrawDialog(
         suggestedContestNumber: widget.viewModel.suggestedNextContest,
         initialDraw: initialDraw,
+        gameType: initialDraw?.gameType ?? widget.viewModel.selectedGameType,
       ),
     );
     if (result == null) return;
@@ -95,107 +97,134 @@ class _DrawsViewState extends State<DrawsView> {
             (outcome.diff?.hasDivergence ?? false);
 
         return PageContainer(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              PageHeader(
-                title: 'Sorteios',
-                subtitle: '${viewModel.draws.length} concurso(s) salvo(s) localmente',
-                trailing: FilledButton.icon(
-                  onPressed: viewModel.isBusy ? null : viewModel.syncLatest,
-                  icon: const Icon(Icons.sync, size: 18),
-                  label: const Text('Sincronizar último'),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: _searchController,
-                onChanged: viewModel.setSearchQuery,
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.search),
-                  hintText: 'Pesquisar por concurso ou data (dd/MM/aaaa)',
-                  suffixIcon: viewModel.searchQuery.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: 'Limpar busca',
-                          icon: const Icon(Icons.close),
-                          onPressed: () {
-                            _searchController.clear();
-                            viewModel.setSearchQuery('');
-                          },
-                        ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: viewModel.isBusy ? null : _openSyncContestDialog,
-                    icon: const Icon(Icons.manage_search, size: 18),
-                    label: const Text('Buscar concurso específico'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: viewModel.isBusy ? null : viewModel.syncFullHistory,
-                    icon: const Icon(Icons.download_outlined, size: 18),
-                    label: const Text('Baixar histórico completo'),
-                  ),
-                  FilledButton.tonalIcon(
-                    onPressed: viewModel.isBusy ? null : _openManualDialog,
-                    icon: const Icon(Icons.edit_note, size: 18),
-                    label: const Text('Novo Manual / Provisório'),
-                  ),
-                ],
-              ),
-              if (viewModel.isBusy) ...[
-                const SizedBox(height: AppSpacing.md),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                  child: const LinearProgressIndicator(minHeight: 3),
-                ),
-              ],
-              if (hasDivergence) ...[
-                const SizedBox(height: AppSpacing.md),
-                DivergenceAlertBanner(
-                  outcome: outcome,
-                  onDismiss: viewModel.clearMessages,
-                  compact: true,
-                ),
-              ] else if (viewModel.errorMessage != null ||
-                  viewModel.statusMessage != null) ...[
-                const SizedBox(height: AppSpacing.md),
-                DrawsFeedbackBanner(
-                  message: (viewModel.errorMessage ?? viewModel.statusMessage)!,
-                  isError: viewModel.errorMessage != null,
-                  onDismiss: viewModel.clearMessages,
-                ),
-              ],
-              const SizedBox(height: AppSpacing.lg),
-              Expanded(
-                child: draws.isEmpty
-                    ? EmptyDrawsState(
-                        hasSearch: viewModel.searchQuery.trim().isNotEmpty,
-                        onCreateManual: _openManualDialog,
-                      )
-                    : ListView.separated(
-                        itemCount: draws.length,
-                        separatorBuilder: (_, _) =>
-                            const SizedBox(height: AppSpacing.md),
-                        itemBuilder: (context, index) {
-                          final draw = draws[index];
-                          return DrawCard(
-                            draw: draw,
-                            onEditManual: draw.isProvisionalManual
-                                ? () => _openManualDialog(initialDraw: draw)
-                                : null,
-                            onDeleteManual: draw.isProvisionalManual
-                                ? () => _confirmDeleteManual(draw)
-                                : null,
-                          );
-                        },
+          child: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    PageHeader(
+                      title: 'Sorteios',
+                      subtitle:
+                          '${viewModel.selectedGameType.spec.displayName} · '
+                          '${viewModel.draws.length} concurso(s) salvo(s) localmente',
+                      trailing: FilledButton.icon(
+                        onPressed: viewModel.isBusy
+                            ? null
+                            : viewModel.syncLatest,
+                        icon: const Icon(Icons.sync, size: 18),
+                        label: const Text('Sincronizar último'),
                       ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    LotteryFilterBar.requiredLottery(
+                      key: const Key('draws_lottery_filter'),
+                      selected: viewModel.selectedGameType,
+                      onSelected: viewModel.setSelectedGameType,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TextField(
+                      controller: _searchController,
+                      onChanged: viewModel.setSearchQuery,
+                      decoration: InputDecoration(
+                        prefixIcon: const Icon(Icons.search),
+                        hintText:
+                            'Pesquisar por concurso ou data (dd/MM/aaaa)',
+                        suffixIcon: viewModel.searchQuery.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: 'Limpar busca',
+                                icon: const Icon(Icons.close),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  viewModel.setSearchQuery('');
+                                },
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: viewModel.isBusy
+                              ? null
+                              : _openSyncContestDialog,
+                          icon: const Icon(Icons.manage_search, size: 18),
+                          label: const Text('Buscar concurso específico'),
+                        ),
+                        if (viewModel.supportsCompactHistory)
+                          OutlinedButton.icon(
+                            onPressed: viewModel.isBusy
+                                ? null
+                                : viewModel.syncFullHistory,
+                            icon: const Icon(Icons.download_outlined, size: 18),
+                            label: const Text('Baixar histórico completo'),
+                          ),
+                        FilledButton.tonalIcon(
+                          onPressed: viewModel.isBusy
+                              ? null
+                              : _openManualDialog,
+                          icon: const Icon(Icons.edit_note, size: 18),
+                          label: const Text('Novo Manual / Provisório'),
+                        ),
+                      ],
+                    ),
+                    if (viewModel.isBusy) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                        child: const LinearProgressIndicator(minHeight: 3),
+                      ),
+                    ],
+                    if (hasDivergence) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      DivergenceAlertBanner(
+                        outcome: outcome,
+                        onDismiss: viewModel.clearMessages,
+                        compact: true,
+                      ),
+                    ] else if (viewModel.errorMessage != null ||
+                        viewModel.statusMessage != null) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      DrawsFeedbackBanner(
+                        message:
+                            (viewModel.errorMessage ?? viewModel.statusMessage)!,
+                        isError: viewModel.errorMessage != null,
+                        onDismiss: viewModel.clearMessages,
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.lg),
+                  ],
+                ),
               ),
+              if (draws.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: EmptyDrawsState(
+                    hasSearch: viewModel.searchQuery.trim().isNotEmpty,
+                    onCreateManual: _openManualDialog,
+                  ),
+                )
+              else
+                SliverList.separated(
+                  itemCount: draws.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(height: AppSpacing.md),
+                  itemBuilder: (context, index) {
+                    final draw = draws[index];
+                    return DrawCard(
+                      draw: draw,
+                      onEditManual: draw.isProvisionalManual
+                          ? () => _openManualDialog(initialDraw: draw)
+                          : null,
+                      onDeleteManual: draw.isProvisionalManual
+                          ? () => _confirmDeleteManual(draw)
+                          : null,
+                    );
+                  },
+                ),
             ],
           ),
         );

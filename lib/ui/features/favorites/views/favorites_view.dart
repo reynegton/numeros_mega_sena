@@ -4,10 +4,12 @@ import 'package:uuid/uuid.dart';
 import '../../../../domain/models/check_result.dart';
 import '../../../../domain/models/draw_result.dart';
 import '../../../../domain/models/favorite_game.dart';
+import '../../../../domain/models/lottery_game_type.dart';
 import '../../../../domain/use_cases/prize_calculator.dart';
 import '../../../core/formatters/brl_formatter.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_empty_state.dart';
+import '../../../core/widgets/lottery_selector.dart';
 import '../../../core/widgets/number_ball.dart';
 import '../../../core/widgets/page_scaffold.dart';
 import '../../../core/widgets/volante_grid.dart';
@@ -32,7 +34,11 @@ class FavoritesView extends StatelessWidget {
       context: context,
       builder: (_) => _FavoriteEditorDialog(
         existing: existing,
-        simpleBetPrice: viewModel.simpleBetPrice,
+        initialGameType:
+            existing?.gameType ??
+            viewModel.activeGameTypeFilter ??
+            LotteryGameType.megaSena,
+        simpleBetPrices: viewModel.simpleBetPrices,
       ),
     );
     if (saved == null) return;
@@ -123,7 +129,9 @@ class FavoritesView extends StatelessWidget {
       listenable: viewModel,
       builder: (context, _) {
         final favorites = viewModel.favorites;
+        final hasAnyFavorite = viewModel.allFavorites.isNotEmpty;
         final latestDraw = viewModel.latestDraw;
+        final activeGameType = viewModel.activeGameTypeFilter;
 
         return PageContainer(
           child: Column(
@@ -131,29 +139,47 @@ class FavoritesView extends StatelessWidget {
             children: [
               PageHeader(
                 title: 'Favoritos / Fixos',
-                subtitle:
-                    'Próximo concurso sugerido: #${viewModel.suggestedNextContest}'
-                    '${latestDraw != null ? ' • Último: #${latestDraw.contestNumber}' : ''}',
+                subtitle: activeGameType == null
+                    ? 'Gerencie suas dezenas fixas de todas as modalidades.'
+                    : 'Próximo concurso sugerido: #${viewModel.suggestedNextContest}'
+                          '${latestDraw != null ? ' • Último: #${latestDraw.contestNumber}' : ''}',
                 trailing: FilledButton.icon(
                   onPressed: () => _openEditor(context),
                   icon: const Icon(Icons.add, size: 18),
                   label: const Text('Novo favorito'),
                 ),
               ),
+              const SizedBox(height: AppSpacing.md),
+              LotteryFilterBar(
+                key: const Key('favorites_lottery_filter'),
+                selected: viewModel.activeGameTypeFilter,
+                onSelected: viewModel.setGameTypeFilter,
+                includeAll: true,
+                allLabel: 'Todas',
+              ),
               const SizedBox(height: AppSpacing.lg),
               Expanded(
                 child: favorites.isEmpty
                     ? AppEmptyState(
                         icon: Icons.star_outline_rounded,
-                        title: 'Nenhum favorito cadastrado',
-                        description:
-                            'Salve suas dezenas fixas para apostar em 1 clique ou testar '
-                            'no histórico de sorteios.',
-                        action: FilledButton.icon(
-                          onPressed: () => _openEditor(context),
-                          icon: const Icon(Icons.add, size: 18),
-                          label: const Text('Criar primeiro favorito'),
-                        ),
+                        title: hasAnyFavorite
+                            ? 'Nenhum favorito nesta modalidade'
+                            : 'Nenhum favorito cadastrado',
+                        description: hasAnyFavorite
+                            ? 'Altere o filtro acima ou cadastre um novo favorito nesta modalidade.'
+                            : 'Salve suas dezenas fixas para apostar em 1 clique ou testar '
+                                  'no histórico de sorteios.',
+                        action: hasAnyFavorite
+                            ? OutlinedButton(
+                                onPressed: () =>
+                                    viewModel.setGameTypeFilter(null),
+                                child: const Text('Mostrar todas'),
+                              )
+                            : FilledButton.icon(
+                                onPressed: () => _openEditor(context),
+                                icon: const Icon(Icons.add, size: 18),
+                                label: const Text('Criar primeiro favorito'),
+                              ),
                       )
                     : ListView.separated(
                         itemCount: favorites.length,
@@ -161,12 +187,15 @@ class FavoritesView extends StatelessWidget {
                             const SizedBox(height: AppSpacing.md),
                         itemBuilder: (context, index) {
                           final favorite = favorites[index];
+                          final favoriteLatestDraw = viewModel.latestDrawFor(
+                            favorite.gameType,
+                          );
                           final latestCheck = viewModel.checkAgainstLatest(
                             favorite,
                           );
                           return _FavoriteCard(
                             favorite: favorite,
-                            latestDraw: latestDraw,
+                            latestDraw: favoriteLatestDraw,
                             latestCheck: latestCheck,
                             estimatedCost: viewModel.calculateCost(favorite),
                             onBetNext: () => _betOnNextContest(
@@ -219,9 +248,18 @@ class _FavoriteCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final colors = AppColors.of(context);
-    final matchedSet = latestCheck?.matchedNumbers.toSet() ?? const <int>{};
+    final matchedSet = {
+      ...?latestCheck?.matchedNumbers,
+      ...?latestCheck?.secondaryMatchedNumbers,
+    };
     final hitCount = latestCheck?.hitCount ?? 0;
-    final isWinningHit = hitCount >= 4;
+    final hasSecondary =
+        favorite.gameType.spec.hasSecondaryDraw &&
+        latestDraw?.secondaryNumbers != null;
+    final isWinningHit = latestCheck?.isWinner ?? false;
+    final hitText = hasSecondary
+        ? '#${latestDraw!.contestNumber}: $hitCount / ${latestCheck?.secondaryHitCount ?? 0} acertos'
+        : '#${latestDraw?.contestNumber ?? 0}: $hitCount ${hitCount == 1 ? 'acerto' : 'acertos'}';
 
     return Card(
       child: Padding(
@@ -243,13 +281,23 @@ class _FavoriteCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        '${favorite.numbers.length} dezenas • '
-                        '${BrlFormatter.formatCurrency(estimatedCost)}',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.textMuted,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.xs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          LotteryModalityBadge(gameType: favorite.gameType),
+                          Text(
+                            '${favorite.numbers.length} dezenas • '
+                            '${BrlFormatter.formatCurrency(estimatedCost)}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.textMuted,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -273,8 +321,7 @@ class _FavoriteCard extends StatelessWidget {
                       ),
                     ),
                     child: Text(
-                      '#${latestDraw!.contestNumber}: $hitCount '
-                      '${hitCount == 1 ? 'acerto' : 'acertos'}',
+                      hitText,
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                         color: isWinningHit
@@ -304,6 +351,7 @@ class _FavoriteCard extends StatelessWidget {
                 for (final number in favorite.numbers)
                   NumberBall(
                     number: number,
+                    size: favorite.numbers.length > 20 ? 32 : 36,
                     state: matchedSet.contains(number)
                         ? BallState.matched
                         : BallState.normal,
@@ -364,11 +412,13 @@ class _FavoriteCard extends StatelessWidget {
 class _FavoriteEditorDialog extends StatefulWidget {
   const _FavoriteEditorDialog({
     this.existing,
-    required this.simpleBetPrice,
+    required this.initialGameType,
+    required this.simpleBetPrices,
   });
 
   final FavoriteGame? existing;
-  final double simpleBetPrice;
+  final LotteryGameType initialGameType;
+  final Map<LotteryGameType, double> simpleBetPrices;
 
   @override
   State<_FavoriteEditorDialog> createState() => _FavoriteEditorDialogState();
@@ -380,12 +430,14 @@ class _FavoriteEditorDialogState extends State<_FavoriteEditorDialog> {
 
   late final TextEditingController _nameController;
   late final TextEditingController _notesController;
+  late LotteryGameType _selectedGameType;
   late Set<int> _selectedNumbers;
   String? _validationError;
 
   @override
   void initState() {
     super.initState();
+    _selectedGameType = widget.existing?.gameType ?? widget.initialGameType;
     _nameController = TextEditingController(text: widget.existing?.name ?? '');
     _notesController = TextEditingController(
       text: widget.existing?.notes ?? '',
@@ -400,16 +452,28 @@ class _FavoriteEditorDialogState extends State<_FavoriteEditorDialog> {
     super.dispose();
   }
 
+  void _onGameTypeChanged(LotteryGameType next) {
+    if (next == _selectedGameType || widget.existing != null) return;
+    setState(() {
+      _selectedGameType = next;
+      _selectedNumbers = <int>{};
+      _validationError = null;
+    });
+  }
+
   void _submit() {
     final name = _nameController.text.trim();
     if (name.isEmpty) {
       setState(() => _validationError = 'Informe um nome para o favorito.');
       return;
     }
-    if (_selectedNumbers.length < 6 || _selectedNumbers.length > 20) {
-      setState(
-        () => _validationError = 'Selecione entre 6 e 20 dezenas no volante.',
-      );
+
+    final spec = _selectedGameType.spec;
+    if (!spec.isValidBetSize(_selectedNumbers.length)) {
+      final msg = spec.minBetNumbers == spec.maxBetNumbers
+          ? 'Selecione exatamente ${spec.minBetNumbers} dezenas no volante.'
+          : 'Selecione entre ${spec.minBetNumbers} e ${spec.maxBetNumbers} dezenas no volante.';
+      setState(() => _validationError = msg);
       return;
     }
 
@@ -417,6 +481,7 @@ class _FavoriteEditorDialogState extends State<_FavoriteEditorDialog> {
     final existing = widget.existing;
     final favorite = FavoriteGame(
       id: existing?.id ?? _uuid.v4(),
+      gameType: _selectedGameType,
       name: name,
       numbers: _selectedNumbers.toList()..sort(),
       createdAt: existing?.createdAt ?? DateTime.now(),
@@ -430,14 +495,20 @@ class _FavoriteEditorDialogState extends State<_FavoriteEditorDialog> {
     final theme = Theme.of(context);
     final colors = AppColors.of(context);
     final isEditing = widget.existing != null;
-    final hasValidSelection =
-        _selectedNumbers.length >= 6 && _selectedNumbers.length <= 20;
+    final spec = _selectedGameType.spec;
+    final hasValidSelection = spec.isValidBetSize(_selectedNumbers.length);
+    final simpleBetPrice =
+        widget.simpleBetPrices[_selectedGameType] ?? spec.defaultSimpleBetPrice;
     final costPreview = hasValidSelection
         ? _prizeCalculator.calculateGameCost(
             _selectedNumbers.length,
-            simpleBetPrice: widget.simpleBetPrice,
+            simpleBetPrice: simpleBetPrice,
+            gameType: _selectedGameType,
           )
         : null;
+    final selectionHint = spec.minBetNumbers == spec.maxBetNumbers
+        ? 'Escolha ${spec.minBetNumbers} dezenas'
+        : 'Escolha de ${spec.minBetNumbers} a ${spec.maxBetNumbers} dezenas';
 
     return AlertDialog(
       title: Text(isEditing ? 'Editar favorito' : 'Novo favorito'),
@@ -448,6 +519,23 @@ class _FavoriteEditorDialogState extends State<_FavoriteEditorDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (!isEditing) ...[
+                LotteryFilterBar.requiredLottery(
+                  key: const Key('favorite_editor_lottery_filter'),
+                  selected: _selectedGameType,
+                  onSelected: _onGameTypeChanged,
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ] else ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: LotteryModalityBadge(
+                    gameType: _selectedGameType,
+                    useFullName: true,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
               TextField(
                 controller: _nameController,
                 decoration: const InputDecoration(
@@ -466,10 +554,11 @@ class _FavoriteEditorDialogState extends State<_FavoriteEditorDialog> {
               ),
               const SizedBox(height: AppSpacing.lg),
               VolanteGrid(
-                title: 'Escolha de 6 a 20 dezenas',
+                gameType: _selectedGameType,
+                title: selectionHint,
                 selectedNumbers: _selectedNumbers,
-                minSelection: 6,
-                maxSelection: 20,
+                minSelection: spec.minBetNumbers,
+                maxSelection: spec.maxBetNumbers,
                 onChanged: (next) {
                   setState(() {
                     _selectedNumbers = next.toSet();

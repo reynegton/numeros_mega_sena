@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../domain/models/draw_result.dart';
+import '../../domain/models/lottery_game_type.dart';
 import '../../domain/models/sync_draw_outcome.dart';
 import '../database/app_database.dart';
 import '../services/lottery_api_service.dart';
@@ -55,6 +56,17 @@ class DrawRepository {
       );
       subscriber.onCancel = subscription.cancel;
     }, isBroadcast: true);
+  }
+
+  /// Observa todos os concursos salvos de [gameType], ordenados do mais recente ao mais antigo.
+  ///
+  /// Deriva do stream compartilhado [watchAllDraws] sem abrir nova query no Drift.
+  Stream<List<DrawResult>> watchDrawsFor(LotteryGameType gameType) {
+    return watchAllDraws().map(
+      (draws) => List<DrawResult>.unmodifiable(
+        draws.where((draw) => draw.gameType == gameType),
+      ),
+    );
   }
 
   StreamController<List<DrawResult>> _ensureAllDrawsController() {
@@ -165,9 +177,12 @@ class DrawRepository {
     }
   }
 
-  /// Observa o concurso de maior número salvo no banco.
-  Stream<DrawResult?> watchLatestDraw() {
+  /// Observa o concurso de maior número salvo no banco para [gameType].
+  Stream<DrawResult?> watchLatestDraw({
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) {
     final query = _db.select(_db.drawsTable)
+      ..where((t) => t.gameType.equals(gameType.apiSlug))
       ..orderBy([(t) => OrderingTerm.desc(t.contestNumber)])
       ..limit(1);
     return query.watchSingleOrNull().map(
@@ -175,39 +190,66 @@ class DrawRepository {
     );
   }
 
-  /// Busca um concurso específico no banco local.
-  Future<DrawResult?> getDraw(int contestNumber) async {
+  /// Busca um concurso específico de [gameType] no banco local.
+  Future<DrawResult?> getDraw(
+    int contestNumber, {
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) async {
     final query = _db.select(_db.drawsTable)
-      ..where((t) => t.contestNumber.equals(contestNumber));
+      ..where(
+        (t) =>
+            t.gameType.equals(gameType.apiSlug) &
+            t.contestNumber.equals(contestNumber),
+      );
     final row = await query.getSingleOrNull();
     return row == null ? null : _mapRowToDraw(row);
   }
 
-  /// Retorna todos os concursos salvos, ordenados por número descendente.
-  Future<List<DrawResult>> getAllDraws() async {
+  /// Retorna todos os concursos salvos (opcionalmente filtrados por [gameType]),
+  /// ordenados por número descendente.
+  Future<List<DrawResult>> getAllDraws({LotteryGameType? gameType}) async {
     final query = _db.select(_db.drawsTable)
       ..orderBy([(t) => OrderingTerm.desc(t.contestNumber)]);
+    if (gameType != null) {
+      query.where((t) => t.gameType.equals(gameType.apiSlug));
+    }
     final rows = await query.get();
     return rows.map(_mapRowToDraw).toList();
   }
 
   /// Sincroniza o último resultado oficial via API e atualiza o banco local.
-  Future<SyncDrawOutcome> syncLatestDraw() async {
-    final official = await _apiService.fetchLatest();
+  Future<SyncDrawOutcome> syncLatestDraw({
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) async {
+    final official = await _apiService.fetchLatest(gameType: gameType);
     return _upsertOfficialDraw(official);
   }
 
   /// Sincroniza um concurso específico via API e atualiza o banco local.
-  Future<SyncDrawOutcome> syncContest(int contestNumber) async {
-    final official = await _apiService.fetchByContest(contestNumber);
+  Future<SyncDrawOutcome> syncContest(
+    int contestNumber, {
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) async {
+    final official = await _apiService.fetchByContest(
+      contestNumber,
+      gameType: gameType,
+    );
     return _upsertOfficialDraw(official);
   }
 
   /// Baixa o histórico compacto e insere em batch apenas concursos ainda ausentes.
   ///
   /// Registros existentes (oficiais com rateio ou manuais) nunca são sobrescritos.
-  Future<int> syncFullCompactHistory() async {
-    final history = await _apiService.fetchFullCompactHistory();
+  Future<int> syncFullCompactHistory({
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) async {
+    if (!gameType.spec.supportsCompactHistory) {
+      return 0;
+    }
+
+    final history = await _apiService.fetchFullCompactHistory(
+      gameType: gameType,
+    );
     if (history.isEmpty) {
       return 0;
     }
@@ -216,7 +258,8 @@ class DrawRepository {
 
     return _db.transaction(() async {
       final contestNumberQuery = _db.selectOnly(_db.drawsTable)
-        ..addColumns([_db.drawsTable.contestNumber]);
+        ..addColumns([_db.drawsTable.contestNumber])
+        ..where(_db.drawsTable.gameType.equals(gameType.apiSlug));
       final existingRows = await contestNumberQuery.get();
       final existingNumbers = <int>{
         for (final row in existingRows) row.read(_db.drawsTable.contestNumber)!,
@@ -275,13 +318,17 @@ class DrawRepository {
         );
   }
 
-  /// Exclui um concurso somente se ele existir com origem manual.
+  /// Exclui um concurso de [gameType] somente se ele existir com origem manual.
   ///
   /// Retorna `true` se o registro foi removido.
-  Future<bool> deleteManualDraw(int contestNumber) async {
+  Future<bool> deleteManualDraw(
+    int contestNumber, {
+    LotteryGameType gameType = LotteryGameType.megaSena,
+  }) async {
     final deletedCount =
         await (_db.delete(_db.drawsTable)..where(
               (t) =>
+                  t.gameType.equals(gameType.apiSlug) &
                   t.contestNumber.equals(contestNumber) &
                   t.source.equals(DrawSource.manual.name),
             ))
@@ -293,10 +340,13 @@ class DrawRepository {
     final nowIso = DateTime.now().toUtc().toIso8601String();
 
     return _db.transaction(() async {
-      final existingRow = await (_db.select(
-        _db.drawsTable,
-      )..where((t) => t.contestNumber.equals(official.contestNumber)))
-          .getSingleOrNull();
+      final existingRow =
+          await (_db.select(_db.drawsTable)..where(
+                (t) =>
+                    t.gameType.equals(official.gameType.apiSlug) &
+                    t.contestNumber.equals(official.contestNumber),
+              ))
+              .getSingleOrNull();
 
       final normalizedOfficial = _withSource(official, DrawSource.api);
 
@@ -335,6 +385,8 @@ class DrawRepository {
       contestNumber: draw.contestNumber,
       numbers: draw.numbers,
       source: source,
+      gameType: draw.gameType,
+      secondaryNumbers: draw.secondaryNumbers,
       drawDate: draw.drawDate,
       drawOrder: draw.drawOrder,
       accumulated: draw.accumulated,
@@ -344,6 +396,8 @@ class DrawRepository {
       senaWinners: draw.senaWinners,
       quinaWinners: draw.quinaWinners,
       quadraWinners: draw.quadraWinners,
+      prizeTiers: draw.prizeTiers,
+      secondaryPrizeTiers: draw.secondaryPrizeTiers,
       nextContestNumber: draw.nextContestNumber,
       nextDrawDate: draw.nextDrawDate,
       estimatedNextPrize: draw.estimatedNextPrize,
@@ -357,8 +411,14 @@ class DrawRepository {
     required String updatedAtIso,
   }) {
     return DrawsTableCompanion.insert(
-      contestNumber: Value(draw.contestNumber),
+      gameType: Value(draw.gameType.apiSlug),
+      contestNumber: draw.contestNumber,
       numbersJson: jsonEncode(draw.numbers),
+      secondaryNumbersJson: Value(
+        draw.secondaryNumbers == null
+            ? null
+            : jsonEncode(draw.secondaryNumbers),
+      ),
       drawOrderJson: Value(
         draw.drawOrder == null ? null : jsonEncode(draw.drawOrder),
       ),
@@ -371,6 +431,10 @@ class DrawRepository {
       senaWinners: Value(draw.senaWinners),
       quinaWinners: Value(draw.quinaWinners),
       quadraWinners: Value(draw.quadraWinners),
+      prizeTiersJson: Value(_encodePrizeTiers(draw.prizeTiers)),
+      secondaryPrizeTiersJson: Value(
+        _encodePrizeTiers(draw.secondaryPrizeTiers),
+      ),
       nextContestNumber: Value(draw.nextContestNumber),
       nextDrawDateIso: Value(draw.nextDrawDate?.toIso8601String()),
       estimatedNextPrize: Value(draw.estimatedNextPrize),
@@ -380,9 +444,16 @@ class DrawRepository {
   }
 
   DrawResult _mapRowToDraw(DrawsTableData row) {
+    final gameType =
+        LotteryGameType.tryFromSlug(row.gameType) ?? LotteryGameType.megaSena;
     final numbers = (jsonDecode(row.numbersJson) as List<dynamic>)
         .map((item) => (item as num).toInt())
         .toList();
+    final secondaryNumbers = row.secondaryNumbersJson == null
+        ? null
+        : (jsonDecode(row.secondaryNumbersJson!) as List<dynamic>)
+              .map((item) => (item as num).toInt())
+              .toList();
     final drawOrder = row.drawOrderJson == null
         ? null
         : (jsonDecode(row.drawOrderJson!) as List<dynamic>)
@@ -395,6 +466,8 @@ class DrawRepository {
       source: row.source == DrawSource.manual.name
           ? DrawSource.manual
           : DrawSource.api,
+      gameType: gameType,
+      secondaryNumbers: secondaryNumbers,
       drawDate: row.drawDateIso == null
           ? null
           : DateTime.tryParse(row.drawDateIso!),
@@ -406,6 +479,8 @@ class DrawRepository {
       senaWinners: row.senaWinners,
       quinaWinners: row.quinaWinners,
       quadraWinners: row.quadraWinners,
+      prizeTiers: _decodePrizeTiers(row.prizeTiersJson),
+      secondaryPrizeTiers: _decodePrizeTiers(row.secondaryPrizeTiersJson),
       nextContestNumber: row.nextContestNumber,
       nextDrawDate: row.nextDrawDateIso == null
           ? null
@@ -413,5 +488,37 @@ class DrawRepository {
       estimatedNextPrize: row.estimatedNextPrize,
       accumulatedNextPrize: row.accumulatedNextPrize,
     );
+  }
+
+  String? _encodePrizeTiers(List<PrizeTierResult>? tiers) {
+    if (tiers == null) return null;
+    return jsonEncode(
+      tiers
+          .map(
+            (tier) => <String, Object?>{
+              'tier': tier.tier,
+              'hitCount': tier.hitCount,
+              'label': tier.label,
+              'winners': tier.winners,
+              'prize': tier.prize,
+            },
+          )
+          .toList(),
+    );
+  }
+
+  List<PrizeTierResult>? _decodePrizeTiers(String? rawJson) {
+    if (rawJson == null) return null;
+    final decoded = jsonDecode(rawJson) as List<dynamic>;
+    return decoded.map((item) {
+      final map = item as Map<String, dynamic>;
+      return PrizeTierResult(
+        tier: (map['tier'] as num).toInt(),
+        hitCount: (map['hitCount'] as num).toInt(),
+        label: map['label'] as String,
+        winners: (map['winners'] as num?)?.toInt(),
+        prize: (map['prize'] as num?)?.toDouble(),
+      );
+    }).toList();
   }
 }

@@ -1,15 +1,18 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mega_sena_conferencia/domain/models/lottery_game_type.dart';
 import 'package:mega_sena_conferencia/ui/core/formatters/brl_formatter.dart';
 import 'package:mega_sena_conferencia/ui/core/theme/app_theme.dart';
+import 'package:mega_sena_conferencia/ui/core/theme/app_tokens.dart';
 import 'package:mega_sena_conferencia/ui/core/widgets/volante_grid.dart';
 
 void main() {
   Widget buildSubject({
     required Set<int> selected,
     required ValueChanged<List<int>> onChanged,
-    int minSelection = 6,
-    int maxSelection = 20,
+    LotteryGameType gameType = LotteryGameType.megaSena,
+    int? minSelection = 6,
+    int? maxSelection = 20,
     bool showActions = true,
     String? title,
   }) {
@@ -19,6 +22,7 @@ void main() {
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: VolanteGrid(
+            gameType: gameType,
             selectedNumbers: selected,
             minSelection: minSelection,
             maxSelection: maxSelection,
@@ -192,4 +196,318 @@ void main() {
     expect(y60, greaterThan(y07));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Lotofácil renderiza 01 a 25 em grade 5x5, usa limites padrão e acento roxo',
+    (tester) async {
+      var current = <int>[1];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: StatefulBuilder(
+                builder: (context, setState) {
+                  return SizedBox(
+                    width: 500,
+                    child: VolanteGrid(
+                      gameType: LotteryGameType.lotofacil,
+                      selectedNumbers: current.toSet(),
+                      onChanged: (next) => setState(() => current = next),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      for (var n = 1; n <= 25; n++) {
+        expect(find.text(BrlFormatter.formatBall(n)), findsOneWidget);
+      }
+      expect(find.text('00'), findsNothing);
+      expect(find.text('26'), findsNothing);
+      expect(find.text('1 / 20 dezenas'), findsOneWidget);
+
+      final y01 = tester.getCenter(find.text('01')).dy;
+      final y05 = tester.getCenter(find.text('05')).dy;
+      final y06 = tester.getCenter(find.text('06')).dy;
+      final y25 = tester.getCenter(find.text('25')).dy;
+      expect(y01, closeTo(y05, 0.1));
+      expect(y06, greaterThan(y01));
+      expect(y25, greaterThan(y06));
+
+      final selectedCell = tester.widget<AnimatedContainer>(
+        find.ancestor(
+          of: find.text('01'),
+          matching: find.byType(AnimatedContainer),
+        ),
+      );
+      expect(
+        (selectedCell.decoration! as BoxDecoration).color,
+        AppColors.light.accentFor(LotteryGameType.lotofacil).foreground,
+      );
+
+      await tester.tap(find.text('Surpresinha'));
+      await tester.pump();
+
+      expect(current.length, 15);
+      expect(current.toSet().length, 15);
+      expect(current.every((n) => n >= 1 && n <= 25), isTrue);
+      expect(find.text('15 / 20 dezenas'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Quina renderiza 01 a 80 com 10 colunas desktop e 8 colunas em 320px sem overflow',
+    (tester) async {
+      var current = <int>[];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: StatefulBuilder(
+                builder: (context, setState) {
+                  return SizedBox(
+                    width: 500,
+                    child: VolanteGrid(
+                      gameType: LotteryGameType.quina,
+                      selectedNumbers: current.toSet(),
+                      onChanged: (next) => setState(() => current = next),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      for (var n = 1; n <= 80; n++) {
+        expect(find.text(BrlFormatter.formatBall(n)), findsOneWidget);
+      }
+      expect(find.text('00'), findsNothing);
+      expect(find.text('81'), findsNothing);
+      expect(find.text('0 / 15 dezenas'), findsOneWidget);
+
+      expect(
+        tester.getCenter(find.text('01')).dy,
+        closeTo(tester.getCenter(find.text('10')).dy, 0.1),
+      );
+      expect(
+        tester.getCenter(find.text('11')).dy,
+        greaterThan(tester.getCenter(find.text('01')).dy),
+      );
+
+      await tester.tap(find.text('Surpresinha'));
+      await tester.pump();
+      expect(current.length, 5);
+      expect(current.toSet().length, 5);
+      expect(current.every((n) => n >= 1 && n <= 80), isTrue);
+
+      // Mobile 320px (288px útil) deve usar 8 colunas sem overflow.
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: VolanteGrid(
+                gameType: LotteryGameType.quina,
+                selectedNumbers: const {1, 8, 9, 80},
+                onChanged: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(
+        tester.getCenter(find.text('01')).dy,
+        closeTo(tester.getCenter(find.text('08')).dy, 0.1),
+      );
+      expect(
+        tester.getCenter(find.text('09')).dy,
+        greaterThan(tester.getCenter(find.text('01')).dy),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Lotomania renderiza 100 células de 00 a 99, seleciona 00 e 99 e cabe em 320px sem overflow',
+    (tester) async {
+      var current = <int>[];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: StatefulBuilder(
+                builder: (context, setState) {
+                  return SizedBox(
+                    width: 500,
+                    child: VolanteGrid(
+                      gameType: LotteryGameType.lotomania,
+                      selectedNumbers: current.toSet(),
+                      onChanged: (next) => setState(() => current = next),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      for (var n = 0; n <= 99; n++) {
+        expect(find.text(BrlFormatter.formatBall(n)), findsOneWidget);
+      }
+      expect(find.text('0 / 50 dezenas'), findsOneWidget);
+
+      // Grade desktop 10x10 (00..09 na primeira linha, 10..19 na segunda).
+      expect(
+        tester.getCenter(find.text('00')).dy,
+        closeTo(tester.getCenter(find.text('09')).dy, 0.1),
+      );
+      expect(
+        tester.getCenter(find.text('10')).dy,
+        greaterThan(tester.getCenter(find.text('00')).dy),
+      );
+
+      await tester.tap(find.text('99'));
+      await tester.pump();
+      await tester.tap(find.text('00'));
+      await tester.pump();
+      expect(current, [0, 99]);
+
+      await tester.tap(find.text('Surpresinha'));
+      await tester.pump();
+      expect(current.length, 50);
+      expect(current.toSet().length, 50);
+      expect(current.every((n) => n >= 0 && n <= 99), isTrue);
+
+      // Mobile 320px (288px útil) deve usar 6 colunas sem overflow.
+      tester.view.physicalSize = const Size(320, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: VolanteGrid(
+                gameType: LotteryGameType.lotomania,
+                selectedNumbers: const {0, 99},
+                onChanged: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('00'), findsOneWidget);
+      expect(find.text('99'), findsOneWidget);
+      expect(
+        tester.getCenter(find.text('00')).dy,
+        closeTo(tester.getCenter(find.text('05')).dy, 0.1),
+      );
+      expect(
+        tester.getCenter(find.text('06')).dy,
+        greaterThan(tester.getCenter(find.text('00')).dy),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Dupla Sena renderiza 01 a 50 com 10x5 desktop e 5x10 mobile sem overflow',
+    (tester) async {
+      var current = <int>[];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: StatefulBuilder(
+                builder: (context, setState) {
+                  return SizedBox(
+                    width: 500,
+                    child: VolanteGrid(
+                      gameType: LotteryGameType.duplaSena,
+                      selectedNumbers: current.toSet(),
+                      onChanged: (next) => setState(() => current = next),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      for (var n = 1; n <= 50; n++) {
+        expect(find.text(BrlFormatter.formatBall(n)), findsOneWidget);
+      }
+      expect(find.text('00'), findsNothing);
+      expect(find.text('51'), findsNothing);
+      expect(find.text('0 / 15 dezenas'), findsOneWidget);
+
+      await tester.tap(find.text('Surpresinha'));
+      await tester.pump();
+      expect(current.length, 6);
+      expect(current.toSet().length, 6);
+      expect(current.every((n) => n >= 1 && n <= 50), isTrue);
+
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: VolanteGrid(
+                gameType: LotteryGameType.duplaSena,
+                selectedNumbers: const {1, 5, 6, 50},
+                onChanged: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(
+        tester.getCenter(find.text('01')).dy,
+        closeTo(tester.getCenter(find.text('05')).dy, 0.1),
+      );
+      expect(
+        tester.getCenter(find.text('06')).dy,
+        greaterThan(tester.getCenter(find.text('01')).dy),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

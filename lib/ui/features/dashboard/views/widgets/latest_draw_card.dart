@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../domain/models/draw_result.dart';
+import '../../../../../domain/models/lottery_game_type.dart';
 import '../../../../core/formatters/brl_formatter.dart';
 import '../../../../core/theme/app_tokens.dart';
+import '../../../../core/widgets/lottery_selector.dart';
 import '../../../../core/widgets/number_ball.dart';
 
 /// Card do último concurso exibido no Dashboard, com sincronização e rateio.
@@ -12,11 +14,13 @@ class LatestDrawCard extends StatelessWidget {
     required this.draw,
     required this.isSyncing,
     required this.onSync,
+    this.gameType = LotteryGameType.megaSena,
   });
 
   final DrawResult? draw;
   final bool isSyncing;
   final VoidCallback onSync;
+  final LotteryGameType gameType;
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +38,7 @@ class LatestDrawCard extends StatelessWidget {
 
             if (currentDraw == null) {
               return _EmptyDrawContent(
+                gameType: gameType,
                 isWide: isWide,
                 isSyncing: isSyncing,
                 onSync: onSync,
@@ -56,11 +61,13 @@ class LatestDrawCard extends StatelessWidget {
 
 class _EmptyDrawContent extends StatelessWidget {
   const _EmptyDrawContent({
+    required this.gameType,
     required this.isWide,
     required this.isSyncing,
     required this.onSync,
   });
 
+  final LotteryGameType gameType;
   final bool isWide;
   final bool isSyncing;
   final VoidCallback onSync;
@@ -69,6 +76,7 @@ class _EmptyDrawContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = AppColors.of(context);
+    final accent = colors.accentFor(gameType);
 
     final iconBox = Container(
       width: 48,
@@ -81,7 +89,7 @@ class _EmptyDrawContent extends StatelessWidget {
       alignment: Alignment.center,
       child: Icon(
         Icons.cloud_download_outlined,
-        color: colors.positive,
+        color: accent.foreground,
         size: 22,
       ),
     );
@@ -90,11 +98,19 @@ class _EmptyDrawContent extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          'Nenhum concurso salvo ainda',
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w700,
-          ),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              'Nenhum concurso salvo ainda',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            LotteryModalityBadge(gameType: gameType),
+          ],
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
@@ -128,11 +144,19 @@ class _EmptyDrawContent extends StatelessWidget {
             iconBox,
             const SizedBox(width: AppSpacing.md),
             Expanded(
-              child: Text(
-                'Nenhum concurso salvo ainda',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+              child: Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'Nenhum concurso salvo ainda',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  LotteryModalityBadge(gameType: gameType),
+                ],
               ),
             ),
           ],
@@ -188,6 +212,7 @@ class _PopulatedDrawContent extends StatelessWidget {
           runSpacing: AppSpacing.xs,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
+            LotteryModalityBadge(gameType: draw.gameType),
             Text(
               BrlFormatter.formatDate(draw.drawDate),
               style: theme.textTheme.bodySmall?.copyWith(
@@ -201,27 +226,41 @@ class _PopulatedDrawContent extends StatelessWidget {
       ],
     );
 
+    final spec = draw.gameType.spec;
+    final hasSecondaryDraw =
+        spec.hasSecondaryDraw &&
+        draw.secondaryNumbers != null &&
+        draw.secondaryNumbers!.isNotEmpty;
+    final ballSize = draw.numbers.length > 10
+        ? (isWide ? 38.0 : 34.0)
+        : (isWide ? 44.0 : 40.0);
+
     final prizeTiers = <_PrizeTierData>[
-      if (draw.senaPrize != null)
-        _PrizeTierData(
-          label: 'Sena',
-          prize: draw.senaPrize!,
-          winners: draw.senaWinners,
-          accumulated:
-              draw.accumulated == true && (draw.senaWinners ?? 0) == 0,
-        ),
-      if (draw.quinaPrize != null)
-        _PrizeTierData(
-          label: 'Quina',
-          prize: draw.quinaPrize!,
-          winners: draw.quinaWinners,
-        ),
-      if (draw.quadraPrize != null)
-        _PrizeTierData(
-          label: 'Quadra',
-          prize: draw.quadraPrize!,
-          winners: draw.quadraWinners,
-        ),
+      for (final tier in draw.effectivePrizeTiers)
+        if (tier.prize != null ||
+            (tier.tier == 1 &&
+                draw.accumulated == true &&
+                (tier.winners ?? 0) == 0))
+          _PrizeTierData(
+            label: tier.label,
+            prize: tier.prize ?? 0.0,
+            winners: tier.winners,
+            accumulated:
+                tier.tier == 1 &&
+                draw.accumulated == true &&
+                (tier.winners ?? 0) == 0,
+          ),
+    ];
+
+    final secondaryPrizeTiers = <_PrizeTierData>[
+      if (spec.hasSecondaryDraw && draw.secondaryPrizeTiers != null)
+        for (final tier in draw.secondaryPrizeTiers!)
+          if (tier.prize != null)
+            _PrizeTierData(
+              label: tier.label,
+              prize: tier.prize!,
+              winners: tier.winners,
+            ),
     ];
 
     final hasFooter = draw.nextContestNumber != null ||
@@ -246,6 +285,16 @@ class _PopulatedDrawContent extends StatelessWidget {
           _SyncButton(isSyncing: isSyncing, onPressed: onSync),
         ],
         const SizedBox(height: AppSpacing.xl),
+        if (hasSecondaryDraw) ...[
+          Text(
+            '1º sorteio',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: colors.textMuted,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
         Wrap(
           spacing: isWide ? AppSpacing.md : AppSpacing.sm,
           runSpacing: AppSpacing.sm,
@@ -253,17 +302,42 @@ class _PopulatedDrawContent extends StatelessWidget {
             for (final number in draw.numbers)
               NumberBall(
                 number: number,
-                size: isWide ? 44 : 40,
+                size: ballSize,
                 state: draw.isProvisionalManual
                     ? BallState.manual
                     : BallState.drawn,
               ),
           ],
         ),
-        if (draw.hasPrizeBreakdown && prizeTiers.isNotEmpty) ...[
+        if (hasSecondaryDraw) ...[
+          const SizedBox(height: AppSpacing.lg),
+          Text(
+            '2º sorteio',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: colors.textMuted,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: isWide ? AppSpacing.md : AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              for (final number in draw.secondaryNumbers!)
+                NumberBall(
+                  number: number,
+                  size: ballSize,
+                  state: draw.isProvisionalManual
+                      ? BallState.manual
+                      : BallState.drawn,
+                ),
+            ],
+          ),
+        ],
+        if (prizeTiers.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.xl),
           Text(
-            'Rateio',
+            hasSecondaryDraw ? 'Rateio (1º sorteio)' : 'Rateio',
             style: theme.textTheme.labelMedium?.copyWith(
               color: colors.textMuted,
               fontWeight: FontWeight.w600,
@@ -272,6 +346,21 @@ class _PopulatedDrawContent extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           _PrizeBreakdownStrip(
             tiers: prizeTiers,
+            isWide: isWide,
+          ),
+        ],
+        if (secondaryPrizeTiers.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.lg),
+          Text(
+            'Rateio (2º sorteio)',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: colors.textMuted,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          _PrizeBreakdownStrip(
+            tiers: secondaryPrizeTiers,
             isWide: isWide,
           ),
         ],
@@ -372,13 +461,15 @@ class _PrizeBreakdownStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
 
+    final useHorizontalRow = isWide && tiers.length <= 4;
+
     return Container(
       decoration: BoxDecoration(
         color: colors.subtleSurface,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: colors.border),
       ),
-      child: isWide
+      child: useHorizontalRow
           ? IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -566,11 +657,12 @@ class _NextDrawFooter extends StatelessWidget {
       ],
     );
 
+    final accent = colors.accentFor(draw.gameType);
     final estimateWidget = draw.estimatedNextPrize != null
         ? Text(
             'Estimativa: ${BrlFormatter.formatCurrency(draw.estimatedNextPrize!)}',
             style: theme.textTheme.bodyMedium?.copyWith(
-              color: colors.positive,
+              color: accent.foreground,
               fontWeight: FontWeight.w700,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),

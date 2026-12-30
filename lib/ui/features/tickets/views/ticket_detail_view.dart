@@ -2,11 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/check_result.dart';
 import '../../../../domain/models/draw_result.dart';
+import '../../../../domain/models/lottery_game_type.dart';
 import '../../../../domain/models/ticket.dart';
 import '../../../core/formatters/brl_formatter.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_banner.dart';
 import '../../../core/widgets/app_empty_state.dart';
+import '../../../core/widgets/lottery_selector.dart';
 import '../../../core/widgets/number_ball.dart';
 import '../../../core/widgets/page_scaffold.dart';
 import '../view_models/tickets_view_model.dart';
@@ -199,7 +201,12 @@ class _SummaryCard extends StatelessWidget {
             Wrap(
               spacing: AppSpacing.sm,
               runSpacing: AppSpacing.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
+                LotteryModalityBadge(
+                  gameType: ticket.gameType,
+                  useFullName: true,
+                ),
                 _TonePill(
                   label: typeLabel,
                   backgroundColor: ticket.isTeimosinha
@@ -370,6 +377,13 @@ class _ContestCheckCard extends StatelessWidget {
     final draw = status.drawResult;
     final check = status.checkResult;
     final tone = _resolveTone(check);
+    final isSenaGame =
+        ticket.gameType == LotteryGameType.megaSena ||
+        ticket.gameType == LotteryGameType.duplaSena;
+    final hasSecondaryDraw =
+        ticket.gameType.spec.hasSecondaryDraw &&
+        draw?.secondaryNumbers != null &&
+        draw!.secondaryNumbers!.isNotEmpty;
 
     final (
       cardBorder,
@@ -394,7 +408,7 @@ class _ContestCheckCard extends StatelessWidget {
         colors.warningContainer,
         colors.warning.withValues(alpha: 0.28),
         check?.hasSenaAccumulatedWarning == true
-            ? 'Sena acumulada'
+            ? (isSenaGame ? 'Sena acumulada' : 'Faixa acumulada')
             : 'Aguardando rateio',
         colors.card,
         colors.onWarningContainer,
@@ -521,7 +535,7 @@ class _ContestCheckCard extends StatelessWidget {
                   )
                 else ...[
                   Text(
-                    'Dezenas sorteadas',
+                    hasSecondaryDraw ? '1º sorteio' : 'Dezenas sorteadas',
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: colors.textMuted,
                     ),
@@ -539,10 +553,34 @@ class _ContestCheckCard extends StatelessWidget {
                         ),
                     ],
                   ),
+                  if (hasSecondaryDraw) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    Text(
+                      '2º sorteio',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Wrap(
+                      spacing: AppSpacing.xs + 2,
+                      runSpacing: AppSpacing.xs + 2,
+                      children: [
+                        for (final number in draw.secondaryNumbers!)
+                          NumberBall(
+                            number: number,
+                            state: BallState.drawn,
+                            size: 32,
+                          ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.lg),
                   for (var i = 0; i < check.gameResults.length; i++) ...[
                     _GameResultRow(
                       index: i,
+                      gameType: ticket.gameType,
+                      hasSecondaryDraw: hasSecondaryDraw,
                       result: check.gameResults[i],
                     ),
                     if (i < check.gameResults.length - 1)
@@ -563,22 +601,45 @@ class _ContestCheckCard extends StatelessWidget {
 class _GameResultRow extends StatelessWidget {
   const _GameResultRow({
     required this.index,
+    required this.gameType,
+    required this.hasSecondaryDraw,
     required this.result,
   });
 
   final int index;
+  final LotteryGameType gameType;
+  final bool hasSecondaryDraw;
   final GameCheckResult result;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = AppColors.of(context);
-    final matchedSet = result.matchedNumbers.toSet();
-    final isWinner = result.prizeBreakdown.isWinner;
+    final matchedSet = {
+      ...result.matchedNumbers,
+      ...result.secondaryMatchedNumbers,
+    };
+    final isWinner = result.isWinner;
     final label =
         (result.game.label != null && result.game.label!.trim().isNotEmpty)
         ? result.game.label!.trim()
         : 'Jogo ${index + 1}';
+
+    final hitSummaryLabel = hasSecondaryDraw
+        ? '1º: ${result.hitCount} · 2º: ${result.secondaryHitCount}'
+        : '${result.hitCount} ${result.hitCount == 1 ? 'acerto' : 'acertos'}';
+
+    final combinedCountsByHit = <int, int>{
+      for (final entry in result.prizeBreakdown.countsByHit.entries)
+        entry.key: entry.value,
+    };
+    final secondaryCounts = result.secondaryPrizeBreakdown?.countsByHit;
+    if (secondaryCounts != null) {
+      for (final entry in secondaryCounts.entries) {
+        combinedCountsByHit[entry.key] =
+            (combinedCountsByHit[entry.key] ?? 0) + entry.value;
+      }
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -595,9 +656,7 @@ class _GameResultRow extends StatelessWidget {
             ),
             const SizedBox(width: AppSpacing.sm),
             _TonePill(
-              label:
-                  '${result.hitCount} '
-                  '${result.hitCount == 1 ? 'acerto' : 'acertos'}',
+              label: hitSummaryLabel,
               backgroundColor: isWinner
                   ? colors.positiveContainer
                   : colors.subtleSurface,
@@ -625,14 +684,29 @@ class _GameResultRow extends StatelessWidget {
               ),
           ],
         ),
+        if (hasSecondaryDraw && result.secondaryMatchedNumbers.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.xs + 2),
+          Text(
+            'Acertos 2º sorteio: ${BrlFormatter.formatNumbers(result.secondaryMatchedNumbers)}',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.textMuted,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
         if (isWinner) ...[
           const SizedBox(height: AppSpacing.sm),
           Text(
-            _formatBreakdown(
-              sena: result.prizeBreakdown.senaCount,
-              quina: result.prizeBreakdown.quinaCount,
-              quadra: result.prizeBreakdown.quadraCount,
-            ),
+            gameType == LotteryGameType.megaSena
+                ? _formatBreakdown(
+                    sena: result.prizeBreakdown.senaCount,
+                    quina: result.prizeBreakdown.quinaCount,
+                    quadra: result.prizeBreakdown.quadraCount,
+                  )
+                : _formatDynamicBreakdown(
+                    gameType: gameType,
+                    countsByHit: combinedCountsByHit,
+                  ),
             style: theme.textTheme.bodySmall?.copyWith(
               color: colors.positive,
               fontWeight: FontWeight.w700,
@@ -668,15 +742,23 @@ class _PrizeSummarySection extends StatelessWidget {
       );
     }
 
-    final breakdownText = _formatBreakdown(
-      sena: check.totalSenas,
-      quina: check.totalQuinas,
-      quadra: check.totalQuadras,
-    );
+    final breakdownText = ticket.gameType == LotteryGameType.megaSena
+        ? _formatBreakdown(
+            sena: check.totalSenas,
+            quina: check.totalQuinas,
+            quadra: check.totalQuadras,
+          )
+        : _formatDynamicBreakdown(
+            gameType: ticket.gameType,
+            countsByHit: check.totalCountsByHit,
+          );
     final gross = check.grossPrize;
     final myShare = check.mySharePrize;
     final hasWarning =
         check.isPendingOfficialRateio || check.hasSenaAccumulatedWarning;
+    final isSenaGame =
+        ticket.gameType == LotteryGameType.megaSena ||
+        ticket.gameType == LotteryGameType.duplaSena;
 
     final containerBg = hasWarning
         ? colors.warningContainer
@@ -745,10 +827,11 @@ class _PrizeSummarySection extends StatelessWidget {
         ],
         if (check.hasSenaAccumulatedWarning) ...[
           const SizedBox(height: AppSpacing.sm),
-          const AppBanner(
+          AppBanner(
             tone: AppBannerTone.warning,
-            message:
-                'Sena acumulada: rateio zerado neste concurso. Confira o resultado oficial.',
+            message: isSenaGame
+                ? 'Sena acumulada: rateio zerado neste concurso. Confira o resultado oficial.'
+                : 'Faixa principal acumulada: rateio zerado neste concurso. Confira o resultado oficial.',
           ),
         ],
       ],
@@ -803,5 +886,19 @@ String _formatBreakdown({
     if (quina > 0) '$quina ${quina == 1 ? 'Quina' : 'Quinas'}',
     if (quadra > 0) '$quadra ${quadra == 1 ? 'Quadra' : 'Quadras'}',
   ];
+  return parts.join(', ');
+}
+
+String _formatDynamicBreakdown({
+  required LotteryGameType gameType,
+  required Map<int, int> countsByHit,
+}) {
+  final parts = <String>[];
+  for (final tier in gameType.spec.prizeTiers) {
+    final count = countsByHit[tier.hitCount] ?? 0;
+    if (count > 0) {
+      parts.add('${count}x ${tier.label}');
+    }
+  }
   return parts.join(', ');
 }

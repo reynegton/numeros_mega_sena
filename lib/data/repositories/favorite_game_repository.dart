@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../domain/models/favorite_game.dart';
+import '../../domain/models/lottery_game_type.dart';
 import '../database/app_database.dart';
 
 /// Repositório responsável pela persistência de jogos favoritos no SQLite.
@@ -36,15 +37,9 @@ class FavoriteGameRepository {
 
   /// Salva (insere ou atualiza) um jogo favorito.
   Future<void> saveFavorite(FavoriteGame favorite) async {
-    await _db.into(_db.favoriteGamesTable).insertOnConflictUpdate(
-      FavoriteGamesTableCompanion.insert(
-        id: favorite.id,
-        name: favorite.name,
-        numbersJson: jsonEncode(favorite.numbers),
-        createdAtIso: favorite.createdAt.toUtc().toIso8601String(),
-        notes: Value(favorite.notes),
-      ),
-    );
+    await _db
+        .into(_db.favoriteGamesTable)
+        .insertOnConflictUpdate(_mapFavoriteToCompanion(favorite));
   }
 
   /// Remove um jogo favorito pelo [id].
@@ -61,20 +56,27 @@ class FavoriteGameRepository {
         for (final favorite in favorites) {
           batch.insert(
             _db.favoriteGamesTable,
-            FavoriteGamesTableCompanion.insert(
-              id: favorite.id,
-              name: favorite.name,
-              numbersJson: jsonEncode(favorite.numbers),
-              createdAtIso: favorite.createdAt.toUtc().toIso8601String(),
-              notes: Value(favorite.notes),
-            ),
+            _mapFavoriteToCompanion(favorite),
           );
         }
       });
     });
   }
 
+  FavoriteGamesTableCompanion _mapFavoriteToCompanion(FavoriteGame favorite) {
+    return FavoriteGamesTableCompanion.insert(
+      id: favorite.id,
+      gameType: Value(favorite.gameType.apiSlug),
+      name: favorite.name,
+      numbersJson: jsonEncode(favorite.numbers),
+      createdAtIso: favorite.createdAt.toUtc().toIso8601String(),
+      notes: Value(favorite.notes),
+    );
+  }
+
   FavoriteGame _mapRowToFavorite(FavoriteGamesTableData row) {
+    final gameType =
+        LotteryGameType.tryFromSlug(row.gameType) ?? LotteryGameType.megaSena;
     return FavoriteGame(
       id: row.id,
       name: row.name,
@@ -83,6 +85,7 @@ class FavoriteGameRepository {
           .toList(),
       createdAt: DateTime.parse(row.createdAtIso),
       notes: row.notes,
+      gameType: gameType,
     );
   }
 }

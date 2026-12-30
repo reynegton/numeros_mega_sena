@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../domain/models/lottery_game_type.dart';
 import '../../../../../domain/use_cases/historical_check_use_case.dart';
 import '../../../../core/formatters/brl_formatter.dart';
 import '../../../../core/theme/app_tokens.dart';
+import '../../../../core/widgets/lottery_selector.dart';
 import '../../../../core/widgets/number_ball.dart';
 
 /// Card de concurso premiado encontrado durante a conferência histórica.
@@ -18,20 +20,55 @@ class WinningMatchCard extends StatelessWidget {
   final bool isLoadingPrize;
   final VoidCallback onFetchPrize;
 
+  static PrizeTierSpec? _tierForHits(LotterySpec spec, int hits) {
+    for (final tier in spec.prizeTiers) {
+      if (tier.hitCount == hits) return tier;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final colors = AppColors.of(context);
     final draw = match.draw;
+    final spec = draw.gameType.spec;
     final breakdown = match.prizeBreakdown;
+    final secondaryBreakdown = match.secondaryPrizeBreakdown;
     final matchedSet = match.matchedNumbers.toSet();
-    final isTopTier = match.hitCount >= 5;
-    final tierLabel = switch (match.hitCount) {
-      6 => 'Sena',
-      5 => 'Quina',
-      _ => 'Quadra',
-    };
+    final hasSecondary =
+        spec.hasSecondaryDraw && draw.secondaryNumbers != null;
+
+    final primaryTier = _tierForHits(spec, match.hitCount);
+    final secondaryTier = hasSecondary
+        ? _tierForHits(spec, match.secondaryHitCount)
+        : null;
+
+    final PrizeTierSpec? bestTier;
+    final int bestHitCount;
+    if (primaryTier != null && secondaryTier != null) {
+      if (secondaryTier.tier < primaryTier.tier) {
+        bestTier = secondaryTier;
+        bestHitCount = match.secondaryHitCount;
+      } else {
+        bestTier = primaryTier;
+        bestHitCount = match.hitCount;
+      }
+    } else if (primaryTier != null) {
+      bestTier = primaryTier;
+      bestHitCount = match.hitCount;
+    } else {
+      bestTier = secondaryTier;
+      bestHitCount = match.secondaryHitCount;
+    }
+
+    final isTopTier = bestTier != null && bestTier.tier <= 2;
+    final tierBadgeText = bestTier == null
+        ? '${match.hitCount} acertos'
+        : (bestTier.label.contains('acerto')
+              ? bestTier.label
+              : '${bestTier.label} ($bestHitCount acertos)');
 
     final badgeBg = isTopTier
         ? colors.positiveContainer
@@ -40,42 +77,59 @@ class WinningMatchCard extends StatelessWidget {
         ? colors.onPositiveContainer
         : colors.onWarningContainer;
 
-    final hasPrize = draw.hasPrizeBreakdown && breakdown.grossPrize != null;
+    final primaryGross = breakdown.grossPrize;
+    final secondaryGross = secondaryBreakdown?.grossPrize;
+    final totalGrossPrize = (primaryGross == null && secondaryGross == null)
+        ? null
+        : (primaryGross ?? 0.0) + (secondaryGross ?? 0.0);
+    final hasPrize = draw.hasPrizeBreakdown && totalGrossPrize != null;
+
+    final hasAccumulatedWarning =
+        breakdown.senaAccumulatedWarning ||
+        (secondaryBreakdown?.senaAccumulatedWarning ?? false);
+    final mainTierLabel = spec.prizeTiers
+        .firstWhere(
+          (tier) => tier.canAccumulate,
+          orElse: () => spec.prizeTiers.first,
+        )
+        .label;
+    final ballSize = draw.numbers.length > 10 ? 32.0 : 36.0;
 
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpacing.md,
+              runSpacing: AppSpacing.xs,
               children: [
-                Expanded(
-                  child: Wrap(
-                    spacing: AppSpacing.sm,
-                    runSpacing: AppSpacing.xs,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        'Concurso ${draw.contestNumber}',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: colorScheme.onSurface,
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      'Concurso ${draw.contestNumber}',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: colorScheme.onSurface,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
-                      Text(
-                        BrlFormatter.formatDate(draw.drawDate),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.textMuted,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                    ),
+                    Text(
+                      BrlFormatter.formatDate(draw.drawDate),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.textMuted,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
-                    ],
-                  ),
+                    ),
+                    LotteryModalityBadge(gameType: draw.gameType),
+                  ],
                 ),
-                const SizedBox(width: AppSpacing.md),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.sm + 2,
@@ -86,7 +140,7 @@ class WinningMatchCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(AppRadius.pill),
                   ),
                   child: Text(
-                    '$tierLabel (${match.hitCount} acertos)',
+                    tierBadgeText,
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: badgeFg,
                       fontWeight: FontWeight.w700,
@@ -97,6 +151,17 @@ class WinningMatchCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpacing.md),
+            if (hasSecondary) ...[
+              Text(
+                '1º sorteio (${match.hitCount} acertos)',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.textMuted,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+            ],
             Wrap(
               spacing: AppSpacing.sm,
               runSpacing: AppSpacing.sm,
@@ -107,11 +172,37 @@ class WinningMatchCard extends StatelessWidget {
                     state: matchedSet.contains(number)
                         ? BallState.matched
                         : BallState.normal,
-                    size: 36,
+                    size: ballSize,
                   ),
               ],
             ),
-            if (breakdown.senaAccumulatedWarning) ...[
+            if (hasSecondary) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                '2º sorteio (${match.secondaryHitCount} acertos)',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.textMuted,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: [
+                  for (final number in draw.secondaryNumbers!)
+                    NumberBall(
+                      number: number,
+                      state: match.secondaryMatchedNumbers.contains(number)
+                          ? BallState.matched
+                          : BallState.normal,
+                      size: ballSize,
+                    ),
+                ],
+              ),
+            ],
+            if (hasAccumulatedWarning) ...[
               const SizedBox(height: AppSpacing.md),
               Container(
                 width: double.infinity,
@@ -137,7 +228,9 @@ class WinningMatchCard extends StatelessWidget {
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
-                        'Sena acumulada neste concurso (rateio da Sena zerado / 0 ganhadores oficiais).',
+                        draw.gameType == LotteryGameType.megaSena
+                            ? 'Sena acumulada neste concurso (rateio da Sena zerado / 0 ganhadores oficiais).'
+                            : 'Faixa principal ($mainTierLabel) acumulada neste concurso (rateio zerado / 0 ganhadores oficiais).',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.onWarningContainer,
                           fontWeight: FontWeight.w600,
@@ -181,7 +274,7 @@ class WinningMatchCard extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          BrlFormatter.formatCurrency(breakdown.grossPrize!),
+                          BrlFormatter.formatCurrency(totalGrossPrize),
                           style: theme.textTheme.titleSmall?.copyWith(
                             color: colors.onPositiveContainer,
                             fontWeight: FontWeight.w700,

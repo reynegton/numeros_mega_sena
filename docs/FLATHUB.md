@@ -1,6 +1,6 @@
 # Empacotamento Flatpak e Submissão ao Flathub
 
-Este guia documenta como instalar o pacote Flatpak gerado pelo CI no Fedora Silverblue, como manter as fontes offline atualizadas e o checklist final para publicar o aplicativo **Mega-Sena Conferência** (`io.github.reynegton.numeros_mega_sena`) no Flathub.
+Este guia documenta como instalar o pacote Flatpak gerado pelo CI no Fedora Silverblue, como manter as fontes offline atualizadas e o checklist final para publicar o aplicativo **Loteria Conferência** (`io.github.reynegton.numeros_mega_sena`) no Flathub.
 
 ## Arquivos do manifesto
 

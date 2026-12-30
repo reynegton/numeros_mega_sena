@@ -5,6 +5,7 @@ import 'package:mega_sena_conferencia/data/repositories/favorite_game_repository
 import 'package:mega_sena_conferencia/data/repositories/settings_repository.dart';
 import 'package:mega_sena_conferencia/data/repositories/ticket_repository.dart';
 import 'package:mega_sena_conferencia/domain/models/favorite_game.dart';
+import 'package:mega_sena_conferencia/domain/models/lottery_game_type.dart';
 import 'package:mega_sena_conferencia/domain/models/ticket.dart';
 import 'package:mega_sena_conferencia/domain/use_cases/prize_calculator.dart';
 
@@ -197,6 +198,57 @@ void main() {
       expect(all.map((t) => t.id), ['r2', 'r1']);
       expect(all.first.games.map((g) => g.id), ['gr2', 'gr3']);
     });
+
+    test('persiste e restaura Ticket e TicketGame com diferentes gameTypes', () async {
+      final lotofacilNumbers = List<int>.generate(15, (i) => i + 1);
+      final lotomaniaNumbers = List<int>.generate(50, (i) => i * 2);
+
+      final lotofacilTicket = Ticket(
+        id: 't-loto',
+        gameType: LotteryGameType.lotofacil,
+        title: 'Lotofácil 15',
+        startContest: 3200,
+        games: [
+          TicketGame(
+            id: 'g-loto',
+            numbers: lotofacilNumbers,
+            gameType: LotteryGameType.lotofacil,
+          ),
+        ],
+        amountPaid: 3.5,
+        createdAt: DateTime.utc(2025, 2, 1),
+      );
+
+      final lotomaniaTicket = Ticket(
+        id: 't-mania',
+        gameType: LotteryGameType.lotomania,
+        title: 'Lotomania 50',
+        startContest: 2700,
+        games: [
+          TicketGame(
+            id: 'g-mania',
+            numbers: lotomaniaNumbers,
+            gameType: LotteryGameType.lotomania,
+          ),
+        ],
+        amountPaid: 3.0,
+        createdAt: DateTime.utc(2025, 2, 2),
+      );
+
+      await ticketRepository.saveTicket(lotofacilTicket);
+      await ticketRepository.saveTicket(lotomaniaTicket);
+
+      final fetchedLoto = await ticketRepository.getTicketById('t-loto');
+      expect(fetchedLoto!.gameType, LotteryGameType.lotofacil);
+      expect(fetchedLoto.games.single.gameType, LotteryGameType.lotofacil);
+      expect(fetchedLoto.games.single.numbers, lotofacilNumbers);
+
+      final fetchedMania = await ticketRepository.getTicketById('t-mania');
+      expect(fetchedMania!.gameType, LotteryGameType.lotomania);
+      expect(fetchedMania.games.single.gameType, LotteryGameType.lotomania);
+      expect(fetchedMania.games.single.numbers.first, 0);
+      expect(fetchedMania.games.single.numbers, lotomaniaNumbers);
+    });
   });
 
   group('FavoriteGameRepository', () {
@@ -292,6 +344,33 @@ void main() {
       final all = await favoriteRepository.getAllFavorites();
       expect(all.map((f) => f.id), ['n2', 'n1']);
     });
+
+    test('persiste e substitui favoritos preservando gameType', () async {
+      final favQuina = FavoriteGame(
+        id: 'fav-quina',
+        name: 'Quina da sorte',
+        numbers: [5, 15, 25, 35, 45],
+        createdAt: DateTime.utc(2025, 2, 1),
+        gameType: LotteryGameType.quina,
+      );
+      final favLoto = FavoriteGame(
+        id: 'fav-loto',
+        name: 'Lotofácil fixa',
+        numbers: List<int>.generate(15, (i) => i + 1),
+        createdAt: DateTime.utc(2025, 2, 2),
+        gameType: LotteryGameType.lotofacil,
+      );
+
+      await favoriteRepository.saveFavorite(favQuina);
+      final all = await favoriteRepository.getAllFavorites();
+      expect(all.single.gameType, LotteryGameType.quina);
+
+      await favoriteRepository.replaceAllFavorites([favQuina, favLoto]);
+      final replaced = await favoriteRepository.getAllFavorites();
+      expect(replaced.first.id, 'fav-loto');
+      expect(replaced.first.gameType, LotteryGameType.lotofacil);
+      expect(replaced.last.gameType, LotteryGameType.quina);
+    });
   });
 
   group('SettingsRepository', () {
@@ -366,5 +445,113 @@ void main() {
         'custom_key': 'custom_value',
       });
     });
+
+    test('persiste e observa activeLottery com fallback para Mega-Sena', () async {
+      expect(await settingsRepository.getActiveLottery(), LotteryGameType.megaSena);
+
+      final events = <LotteryGameType>[];
+      final sub = settingsRepository.watchActiveLottery().listen(events.add);
+      await pumpEventQueue();
+      expect(events.last, LotteryGameType.megaSena);
+
+      await settingsRepository.setActiveLottery(LotteryGameType.lotofacil);
+      await pumpEventQueue();
+
+      expect(await settingsRepository.getActiveLottery(), LotteryGameType.lotofacil);
+      expect(events.last, LotteryGameType.lotofacil);
+
+      await sub.cancel();
+    });
+
+    test(
+      'gerencia preços por modalidade, preserva chave legada da Mega-Sena e reseta todos os preços',
+      () async {
+        expect(
+          SettingsRepository.simpleBetPriceKeyFor(LotteryGameType.megaSena),
+          SettingsRepository.simpleBetPriceKey,
+        );
+        expect(
+          SettingsRepository.simpleBetPriceKeyFor(LotteryGameType.lotofacil),
+          'simple_bet_price_lotofacil',
+        );
+        expect(
+          SettingsRepository.simpleBetPriceKeyFor(LotteryGameType.quina),
+          'simple_bet_price_quina',
+        );
+        expect(
+          SettingsRepository.simpleBetPriceKeyFor(LotteryGameType.lotomania),
+          'simple_bet_price_lotomania',
+        );
+        expect(
+          SettingsRepository.simpleBetPriceKeyFor(LotteryGameType.duplaSena),
+          'simple_bet_price_duplasena',
+        );
+
+        final allEvents = <Map<LotteryGameType, double>>[];
+        final lotoEvents = <double>[];
+        final subAll =
+            settingsRepository.watchAllSimpleBetPrices().listen(allEvents.add);
+        final subLoto = settingsRepository
+            .watchSimpleBetPriceFor(LotteryGameType.lotofacil)
+            .listen(lotoEvents.add);
+
+        await pumpEventQueue();
+        expect(lotoEvents.last, 3.5);
+        expect(allEvents.last, {
+          LotteryGameType.megaSena: 6.0,
+          LotteryGameType.lotofacil: 3.5,
+          LotteryGameType.quina: 3.0,
+          LotteryGameType.lotomania: 3.0,
+          LotteryGameType.duplaSena: 3.0,
+        });
+
+        await settingsRepository.setThemeMode('dark');
+        await settingsRepository.setActiveLottery(LotteryGameType.quina);
+        await settingsRepository.setSimpleBetPriceFor(
+          LotteryGameType.megaSena,
+          7.0,
+        );
+        await settingsRepository.setSimpleBetPriceFor(
+          LotteryGameType.lotofacil,
+          4.0,
+        );
+        await pumpEventQueue();
+
+        expect(await settingsRepository.getSimpleBetPrice(), 7.0);
+        expect(
+          await settingsRepository.getSimpleBetPriceFor(LotteryGameType.lotofacil),
+          4.0,
+        );
+        expect(lotoEvents.last, 4.0);
+        expect(allEvents.last[LotteryGameType.megaSena], 7.0);
+        expect(allEvents.last[LotteryGameType.lotofacil], 4.0);
+
+        expect(
+          () => settingsRepository.setSimpleBetPriceFor(
+            LotteryGameType.quina,
+            -0.5,
+          ),
+          throwsArgumentError,
+        );
+
+        await settingsRepository.resetAllSimpleBetPrices();
+        await pumpEventQueue();
+
+        final resetMap = await settingsRepository.getAllSimpleBetPrices();
+        expect(resetMap, {
+          LotteryGameType.megaSena: 6.0,
+          LotteryGameType.lotofacil: 3.5,
+          LotteryGameType.quina: 3.0,
+          LotteryGameType.lotomania: 3.0,
+          LotteryGameType.duplaSena: 3.0,
+        });
+        expect(allEvents.last, resetMap);
+        expect(await settingsRepository.getThemeMode(), 'dark');
+        expect(await settingsRepository.getActiveLottery(), LotteryGameType.quina);
+
+        await subAll.cancel();
+        await subLoto.cancel();
+      },
+    );
   });
 }

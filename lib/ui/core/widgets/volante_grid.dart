@@ -2,34 +2,42 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/lottery_game_type.dart';
 import '../formatters/brl_formatter.dart';
 import '../theme/app_tokens.dart';
 
-/// Interactive responsive grid for selecting Mega-Sena numbers (`01`..`60`).
+/// Interactive responsive grid for selecting lottery numbers according to
+/// [gameType] rules (`01`..`60` on Mega-Sena, `00`..`99` on Lotomania, etc.).
 class VolanteGrid extends StatelessWidget {
   const VolanteGrid({
     super.key,
     required this.selectedNumbers,
     required this.onChanged,
-    this.minSelection = 6,
-    this.maxSelection = 20,
+    this.gameType = LotteryGameType.megaSena,
+    this.minSelection,
+    this.maxSelection,
     this.showActions = true,
     this.title,
   });
 
   final Set<int> selectedNumbers;
-  final int minSelection;
-  final int maxSelection;
+  final LotteryGameType gameType;
+  final int? minSelection;
+  final int? maxSelection;
   final ValueChanged<List<int>> onChanged;
   final bool showActions;
   final String? title;
 
+  int get _effectiveMinSelection => minSelection ?? gameType.spec.minBetNumbers;
+  int get _effectiveMaxSelection => maxSelection ?? gameType.spec.maxBetNumbers;
+
   void _toggleNumber(int number) {
+    final effectiveMax = _effectiveMaxSelection;
     final next = Set<int>.from(selectedNumbers);
     if (next.contains(number)) {
       next.remove(number);
     } else {
-      if (next.length >= maxSelection) return;
+      if (next.length >= effectiveMax) return;
       next.add(number);
     }
     final sorted = next.toList()..sort();
@@ -41,13 +49,18 @@ class VolanteGrid extends StatelessWidget {
   }
 
   void _pickRandom() {
+    final spec = gameType.spec;
+    final totalBalls = spec.maxBall - spec.minBall + 1;
+    final effectiveMin = _effectiveMinSelection;
+    final effectiveMax = _effectiveMaxSelection;
+    final targetCount = max(
+      1,
+      min(effectiveMin, min(effectiveMax, totalBalls)),
+    );
     final random = Random();
-    final targetCount = minSelection.clamp(1, min(maxSelection, 60));
-    final picked = <int>{};
-    while (picked.length < targetCount) {
-      picked.add(random.nextInt(60) + 1);
-    }
-    final sorted = picked.toList()..sort();
+    final pool = List<int>.generate(totalBalls, (index) => spec.minBall + index)
+      ..shuffle(random);
+    final sorted = pool.take(targetCount).toList()..sort();
     onChanged(sorted);
   }
 
@@ -55,8 +68,13 @@ class VolanteGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = AppColors.of(context);
-    final limitReached = selectedNumbers.length >= maxSelection;
-    final hasMinSelection = selectedNumbers.length >= minSelection;
+    final accent = colors.accentFor(gameType);
+    final spec = gameType.spec;
+    final effectiveMin = _effectiveMinSelection;
+    final effectiveMax = _effectiveMaxSelection;
+    final limitReached = selectedNumbers.length >= effectiveMax;
+    final hasMinSelection = selectedNumbers.length >= effectiveMin;
+    final totalBalls = spec.maxBall - spec.minBall + 1;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -89,20 +107,20 @@ class VolanteGrid extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       color: hasMinSelection
-                          ? colors.positiveContainer
+                          ? accent.container
                           : colors.subtleSurface,
                       borderRadius: BorderRadius.circular(AppRadius.pill),
                       border: Border.all(
                         color: hasMinSelection
-                            ? colors.positive.withValues(alpha: 0.35)
+                            ? accent.foreground.withValues(alpha: 0.35)
                             : colors.border,
                       ),
                     ),
                     child: Text(
-                      '${selectedNumbers.length} / $maxSelection dezenas',
+                      '${selectedNumbers.length} / $effectiveMax dezenas',
                       style: theme.textTheme.labelMedium?.copyWith(
                         color: hasMinSelection
-                            ? colors.onPositiveContainer
+                            ? accent.onContainer
                             : colors.textMuted,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
@@ -136,8 +154,10 @@ class VolanteGrid extends StatelessWidget {
             final maxWidth = constraints.maxWidth.isFinite
                 ? constraints.maxWidth
                 : 460.0;
-            final columns = maxWidth >= 460 ? 10 : 6;
-            final rows = 60 ~/ columns;
+            final columns = maxWidth >= 460
+                ? spec.gridColumnsDesktop
+                : spec.gridColumnsMobile;
+            final rows = (totalBalls + columns - 1) ~/ columns;
             const spacing = 6.0;
             final rawCellSize =
                 (maxWidth - spacing * (columns - 1)) / columns;
@@ -156,12 +176,16 @@ class VolanteGrid extends StatelessWidget {
                       children: [
                         for (var col = 0; col < columns; col++) ...[
                           if (col > 0) const SizedBox(width: spacing),
-                          _buildCell(
-                            number: row * columns + col + 1,
-                            cellSize: cellSize,
-                            fontSize: fontSize,
-                            limitReached: limitReached,
-                          ),
+                          if (spec.minBall + row * columns + col <= spec.maxBall)
+                            _buildCell(
+                              number: spec.minBall + row * columns + col,
+                              cellSize: cellSize,
+                              fontSize: fontSize,
+                              limitReached: limitReached,
+                              accent: accent,
+                            )
+                          else
+                            SizedBox(width: cellSize, height: cellSize),
                         ],
                       ],
                     ),
@@ -180,6 +204,7 @@ class VolanteGrid extends StatelessWidget {
     required double cellSize,
     required double fontSize,
     required bool limitReached,
+    required LotteryAccentColors accent,
   }) {
     final isSelected = selectedNumbers.contains(number);
     return _VolanteCell(
@@ -188,6 +213,8 @@ class VolanteGrid extends StatelessWidget {
       fontSize: fontSize,
       selected: isSelected,
       enabled: isSelected || !limitReached,
+      accent: accent,
+      isMegaSena: gameType == LotteryGameType.megaSena,
       onTap: () => _toggleNumber(number),
     );
   }
@@ -200,6 +227,8 @@ class _VolanteCell extends StatelessWidget {
     required this.fontSize,
     required this.selected,
     required this.enabled,
+    required this.accent,
+    required this.isMegaSena,
     required this.onTap,
   });
 
@@ -208,6 +237,8 @@ class _VolanteCell extends StatelessWidget {
   final double fontSize;
   final bool selected;
   final bool enabled;
+  final LotteryAccentColors accent;
+  final bool isMegaSena;
   final VoidCallback onTap;
 
   @override
@@ -215,10 +246,16 @@ class _VolanteCell extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final colors = AppColors.of(context);
 
-    final backgroundColor = selected ? colors.positive : colors.card;
-    final foregroundColor =
-        selected ? colorScheme.onPrimary : colorScheme.onSurface;
-    final borderColor = selected ? colors.positive : colors.border;
+    final backgroundColor = selected ? accent.foreground : colors.card;
+    final foregroundColor = selected
+        ? (isMegaSena
+              ? colorScheme.onPrimary
+              : (ThemeData.estimateBrightnessForColor(accent.foreground) ==
+                        Brightness.dark
+                    ? Colors.white
+                    : const Color(0xFF111815)))
+        : colorScheme.onSurface;
+    final borderColor = selected ? accent.foreground : colors.border;
 
     return AnimatedOpacity(
       opacity: (selected || enabled) ? 1.0 : 0.42,

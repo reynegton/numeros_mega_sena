@@ -1,3 +1,4 @@
+import 'lottery_game_type.dart';
 import 'ticket.dart';
 
 /// Modelo reutilizável de dezenas favoritas (não entra no financeiro até virar bilhete).
@@ -8,13 +9,15 @@ class FavoriteGame {
     required List<int> numbers,
     required this.createdAt,
     this.notes,
-  }) : numbers = TicketGame.normalizeNumbers(numbers);
+    this.gameType = LotteryGameType.megaSena,
+  }) : numbers = TicketGame.normalizeNumbers(numbers, gameType: gameType);
 
   final String id;
   final String name;
   final List<int> numbers;
   final DateTime createdAt;
   final String? notes;
+  final LotteryGameType gameType;
 
   /// Converte este favorito em um bilhete real pronto para entrar na conferência e balanço.
   Ticket toTicket({
@@ -28,6 +31,7 @@ class FavoriteGame {
   }) {
     return Ticket(
       id: ticketId,
+      gameType: gameType,
       title: title ?? name,
       startContest: startContest,
       contestCount: contestCount,
@@ -36,6 +40,7 @@ class FavoriteGame {
           id: gameId,
           numbers: numbers,
           label: name,
+          gameType: gameType,
         ),
       ],
       amountPaid: amountPaid,
