@@ -56,9 +56,9 @@
 ## 3. O Que Falta / Próximos Passos
 
 ### A. Entrega e Release
-- [ ] Abrir Pull Request de `feat/multi-loteria` → `main`: https://github.com/reynegton/numeros_mega_sena/pull/new/feat/multi-loteria
-- [ ] Validar os workflows de CI (`Build Android` e `Build Linux Flatpak`).
-- [ ] Atualizar versão (`pubspec.yaml` e `linux/flatpak/io.github.reynegton.numeros_mega_sena.metainfo.xml`, ex.: `v2.0.0` ou `v1.3.0`) e publicar a nova tag/release.
+- [x] Abrir Pull Request de `feat/multi-loteria` → `main` (#1 — mergeado em `main`)
+- [x] Atualizar versão (`pubspec.yaml` e `linux/flatpak/io.github.reynegton.numeros_mega_sena.metainfo.xml` para `v2.0.0`) e publicar a tag/release `v2.0.0`.
+- [ ] Validar os workflows de CI (`Build Android` e `Build Linux Flatpak`) na release `v2.0.0`.
 
 ### B. Onda 2 — Modalidades com Mecânica Extra (fora desta primeira entrega)
 Também possuem API pública na Caixa/LoteriasCaixa, mas exigem campos/UI específicos além de dezenas:

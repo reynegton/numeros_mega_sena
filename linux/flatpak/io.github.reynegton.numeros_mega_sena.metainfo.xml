@@ -52,6 +52,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="2.0.0" date="2026-12-30">
+      <description>
+        <p>Rebranding para Loteria Conferência com suporte completo multi-modalidade: Mega-Sena, Lotofácil, Quina, Lotomania (volante 00–99 e faixa de 0 acertos) e Dupla Sena (1º e 2º sorteios), com migração de banco v2, backup v2 retrocompatível, volante dinâmico e resumo financeiro consolidado e por modalidade.</p>
+      </description>
+    </release>
     <release version="1.2.0" date="2026-12-29">
       <description>
         <p>Separação de Financeiro e Configurações em telas e rotas dedicadas (/financeiro e /configuracoes) e verificação automática silenciosa de atualizações ao iniciar no Android com banner discreto.</p>
