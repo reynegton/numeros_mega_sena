@@ -52,6 +52,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="2.0.1" date="2026-12-30">
+      <description>
+        <p>Polimentos pós-revisão: repasse da modalidade de Favoritos para Histórico, validação estrita de moeda e 2º sorteio parcial na conferência rápida, destaque de 0 acertos premiado na Lotomania, selo Acumulou nos cards de sorteio, herança segura de gameType no backup e título da janela Windows.</p>
+      </description>
+    </release>
     <release version="2.0.0" date="2026-12-30">
       <description>
         <p>Rebranding para Loteria Conferência com suporte completo multi-modalidade: Mega-Sena, Lotofácil, Quina, Lotomania (volante 00–99 e faixa de 0 acertos) e Dupla Sena (1º e 2º sorteios), com migração de banco v2, backup v2 retrocompatível, volante dinâmico e resumo financeiro consolidado e por modalidade.</p>
