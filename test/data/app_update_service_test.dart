@@ -32,6 +32,7 @@ class _FakeAndroidUpdatePlatform implements AndroidUpdatePlatform {
   ApkInstallOutcome installOutcome = ApkInstallOutcome.started;
   bool canInstall = true;
   int openSettingsCalls = 0;
+  final List<String> openedUrls = [];
   final List<String> installedPaths = [];
 
   @override
@@ -46,6 +47,12 @@ class _FakeAndroidUpdatePlatform implements AndroidUpdatePlatform {
   @override
   Future<void> openUnknownAppSourcesSettings() async {
     openSettingsCalls++;
+  }
+
+  @override
+  Future<bool> openExternalUrl(String url) async {
+    openedUrls.add(url);
+    return true;
   }
 
   @override
@@ -325,6 +332,64 @@ void main() {
 
       expect(() => service.close(), returnsNormally);
       expect(() => service.close(), returnsNormally);
+    });
+  });
+
+  group('AppUpdateService.sanitizeReleaseNotes', () {
+    test('remove blocos duplicados de Full Changelog preservando ordem', () {
+      const duplicated =
+          '**Full Changelog**: https://github.com/reynegton/numeros_mega_sena/compare/v2.0.0...v2.0.1\r\n\r\n'
+          '**Full Changelog**: https://github.com/reynegton/numeros_mega_sena/compare/v2.0.0...v2.0.1';
+
+      expect(
+        AppUpdateService.sanitizeReleaseNotes(duplicated),
+        '**Full Changelog**: https://github.com/reynegton/numeros_mega_sena/compare/v2.0.0...v2.0.1',
+      );
+    });
+
+    test('fetchRecentReleases retorna até 5 releases publicadas ignorando drafts', () async {
+      final client = MockClient((request) async {
+        expect(request.url.path, '/repos/reynegton/numeros_mega_sena/releases');
+        expect(request.url.queryParameters['per_page'], '5');
+        return http.Response(
+          jsonEncode([
+            {
+              'tag_name': 'v2.0.2',
+              'name': 'v2.0.2',
+              'draft': true,
+              'body': 'Rascunho',
+              'html_url': 'https://github.com/reynegton/numeros_mega_sena/releases/tag/v2.0.2',
+              'assets': [],
+            },
+            for (final tag in ['v2.0.1', 'v2.0.0', 'v1.2.0', 'v1.1.1', 'v1.1.0'])
+              {
+                'tag_name': tag,
+                'name': tag,
+                'draft': false,
+                'body': '**Full Changelog**: https://github.com/reynegton/numeros_mega_sena/releases/tag/$tag\n\n**Full Changelog**: https://github.com/reynegton/numeros_mega_sena/releases/tag/$tag',
+                'html_url': 'https://github.com/reynegton/numeros_mega_sena/releases/tag/$tag',
+                'published_at': '2026-12-30T20:00:00Z',
+                'assets': [],
+              },
+          ]),
+          200,
+        );
+      });
+      final service = AppUpdateService(client: client, platform: platform);
+      addTearDown(service.close);
+
+      final releases = await service.fetchRecentReleases(limit: 5);
+      expect(releases.map((r) => r.tagName).toList(), [
+        'v2.0.1',
+        'v2.0.0',
+        'v1.2.0',
+        'v1.1.1',
+        'v1.1.0',
+      ]);
+      expect(
+        releases.first.notes,
+        '**Full Changelog**: https://github.com/reynegton/numeros_mega_sena/releases/tag/v2.0.1',
+      );
     });
   });
 }

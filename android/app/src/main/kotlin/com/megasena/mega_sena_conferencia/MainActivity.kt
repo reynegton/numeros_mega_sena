@@ -60,6 +60,25 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
 
+                    "openExternalUrl" -> {
+                        val url = call.argument<String>("url")?.trim()
+                        if (url.isNullOrBlank() ||
+                            (!url.startsWith("https://") && !url.startsWith("http://"))
+                        ) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("OPEN_URL_ERROR", e.message, null)
+                        }
+                    }
+
                     "installApk" -> {
                         val filePath = call.argument<String>("filePath")
                         if (filePath.isNullOrBlank() || !File(filePath).exists()) {

@@ -5,7 +5,7 @@
 <h1 align="center">Loteria Conferência</h1>
 
 <p align="center">
-  Aplicativo multiplataforma em <strong>Flutter</strong> (<strong>Android</strong>, <strong>Linux</strong> e <strong>Windows</strong>) para cadastro, gerenciamento e conferência de apostas da <strong>Mega-Sena</strong> — 100% local, privado, com conferência histórica offline, cálculo combinatório exato e backup JSON/CSV.
+  Aplicativo multiplataforma em <strong>Flutter</strong> (<strong>Android</strong>, <strong>Linux</strong> e <strong>Windows</strong>) para cadastro, gerenciamento e conferência de apostas das loterias da Caixa (<strong>Mega-Sena</strong>, <strong>Lotofácil</strong>, <strong>Quina</strong>, <strong>Lotomania</strong> e <strong>Dupla Sena</strong>) — 100% local, privado, com conferência histórica offline, cálculo combinatório exato e backup JSON/CSV.
 </p>
 
 <p align="center">
@@ -44,32 +44,43 @@
 | :---: | :---: |
 | <img src="docs/screenshots/mobile-dashboard.png" alt="Início mobile" width="300" /> | <img src="docs/screenshots/mobile-volante.png" alt="Volante mobile 01-60" width="300" /> |
 
-> *Capturas geradas com dados demonstrativos para ilustrar o layout real do aplicativo (`v1.1.0`).*
+> *Capturas geradas com dados demonstrativos para ilustrar o layout do aplicativo (novas capturas multi-modalidade em preparação).*
+
+---
+
+## Modalidades suportadas
+
+| Modalidade | Volante | Aposta | Sorteio | Faixas premiadas |
+| :--- | :---: | :---: | :---: | :--- |
+| **Mega-Sena** | `01–60` (`10×6` / `6×10`) | 6–20 | 6 | 6, 5, 4 |
+| **Lotofácil** | `01–25` (`5×5`) | 15–20 | 15 | 15, 14, 13, 12, 11 |
+| **Quina** | `01–80` (`10×8` / `8×10`) | 5–15 | 5 | 5, 4, 3, 2 |
+| **Lotomania** | **`00–99`** (`10×10`) | 50 | 20 | 20, 19, 18, 17, 16, 15 e **0 acertos** |
+| **Dupla Sena** | `01–50` (`10×5` / `5×10`) | 6–15 | 6 (×2) | 6, 5, 4, 3 *(1º e 2º sorteios)* |
 
 ---
 
 ## Funcionalidades
 
-- **Modalidades completas de aposta**
-  - **Simples e múltiplas (6 a 20 dezenas)** com custo teórico automático e **cálculo combinatório exato** de Sena, Quina e Quadra ($\binom{k}{r}\binom{n-k}{6-r}$).
-  - **Teimosinha** (atalhos para `2, 3, 4, 6, 8, 9, 12` concursos consecutivos).
-  - **Bolão** com divisão proporcional de cotas (`myShares / totalShares`) e valor efetivamente pago editável.
-  - **Jogos Favoritos** reutilizáveis para conferência e testes históricos (isolados do balanço financeiro até serem convertidos em bilhete).
+- **Apostas completas multi-modalidade**
+  - **Simples e múltiplas** com custo teórico automático (preço base editável por modalidade) e **cálculo combinatório exato** por faixa (hipergeométrica, `0 acertos` na Lotomania e 1º/2º sorteios na Dupla Sena).
+  - **Teimosinha** (concursos consecutivos por modalidade) e **Bolão** com divisão proporcional de cotas (`myShares / totalShares`) e valor efetivamente pago editável.
+  - **Jogos Favoritos** com modalidade própria, reutilizáveis para conferência e testes históricos (enviando dezenas + modalidade direto para o Histórico, isolados do balanço financeiro).
 - **Conferência rápida e manual ("Modo Ansiedade")**
-  - **Simulação instantânea sem salvar**: digite as 6 dezenas sorteadas e confira imediatamente contra seus bilhetes ativos e favoritos sem gravar no banco.
+  - **Simulação instantânea sem salvar**: digite as dezenas sorteadas (incluindo 2º sorteio na Dupla Sena) e confira imediatamente contra seus bilhetes ativos e favoritos sem gravar no banco.
   - **Resultado manual provisório**: cadastre o sorteio antes das APIs atualizarem (com selo *Manual / Provisório*); quando o resultado oficial chega, o app substitui automaticamente e alerta se houver divergência de dezenas.
-- **Volante real e entrada rápida em lote**
-  - Volante interativo em grade real (`10×6` no desktop e `6×10` no mobile) com surpresinha aleatória.
+- **Volante dinâmico e entrada rápida em lote**
+  - Volante interativo adaptado à grade física de cada modalidade (incluindo `00–99` na Lotomania) com surpresinha aleatória.
   - Parser de texto/CSV em lote aceitando múltiplos separadores, rótulos opcionais e comentários.
 - **APIs públicas com fallback e histórico offline**
-  - Sincronização automática com fallback sequencial entre fontes públicas.
-  - Carga compacta de **3.099+ concursos desde 1996** em SQLite local para conferência histórica instantânea via bitmask duplo de 30 bits.
-- **Balanço financeiro, backup e atualizações**
-  - Total investido, prêmios recebidos (proporcionais em bolões), saldo líquido, ROI e alerta de rateios pendentes.
-  - Exportação e restauração de **backup JSON versionado** e exportação de bilhetes em **CSV**.
-  - **Atualização automática in-app no Android** via GitHub Releases (download em streaming e abertura do instalador nativo). No Linux/Desktop a opção fica oculta, pois as atualizações são gerenciadas pelo Flatpak.
+  - Sincronização consolidada (*Sincronizar todas*) ou por modalidade com fallback sequencial entre fontes públicas.
+  - Carga compacta de **3.099+ concursos da Mega-Sena desde 1996** em SQLite local e cache incremental para as demais modalidades, com conferência histórica instantânea via bitmask `4×30` bits (cobrindo `00–99`).
+- **Financeiro, Configurações, backup e atualizações**
+  - **Financeiro (`/financeiro`):** visão consolidada + filtro por modalidade/tipo, card **Resumo por Modalidade** clicável, total investido, prêmios recebidos (proporcionais em bolões), saldo líquido, ROI e alerta de rateios pendentes.
+  - **Configurações (`/configuracoes`):** preços base editáveis por modalidade (com botão *Restaurar padrões*), tema, exportação/restauração de **backup JSON v2** (retrocompatível com v1) e exportação de bilhetes em **CSV**.
+  - **Atualização automática in-app no Android** via GitHub Releases: verificação silenciosa ao iniciar com banner discreto dispensável, changelog com links clicáveis, download em streaming e abertura do instalador nativo. No Linux/Desktop a seção fica oculta, pois as atualizações são gerenciadas pelo Flatpak.
 - **Interface responsiva e Design System**
-  - Material 3 com superfícies neutras em temas claro (`#F6F7F6`) e escuro (`#0E1110`), navegação híbrida (`NavigationBar` + drawer *"Mais"* no mobile; sidebar recolhível / `NavigationRail` no desktop).
+  - Material 3 com paleta por modalidade (contraste WCAG AA) em temas claro (`#F6F7F6`) e escuro (`#0E1110`), navegação híbrida para 7 telas (`NavigationBar` com 4 abas + drawer *"Mais"* no mobile; sidebar recolhível / `NavigationRail` no desktop).
 
 ---
 
@@ -77,10 +88,10 @@
 
 | Prioridade | Fonte | Uso |
 | :--- | :--- | :--- |
-| **Primária** | `servicebus2.caixa.gov.br` | Último concurso e concursos específicos (com rateio completo) |
-| **Fallback 1** | `loteriascaixa-api.herokuapp.com` | Reserva automática em caso de falha/timeout da Caixa |
-| **Fallback 2** | `api.guidi.dev.br` | Segunda reserva automática |
-| **Histórico compacto** | `resultadomega.com.br/api/concursos.json` | Carga compacta (~120 KB) com todos os concursos desde 1996 |
+| **Primária** | `servicebus2.caixa.gov.br` | Último concurso e concursos específicos das 5 modalidades (com rateio completo) |
+| **Fallback 1** | `loteriascaixa-api.herokuapp.com` | Reserva automática em caso de falha/timeout da Caixa (todas as 5 modalidades) |
+| **Fallback 2** | `api.guidi.dev.br` | Segunda reserva automática (todas as 5 modalidades) |
+| **Histórico compacto** | `resultadomega.com.br/api/concursos.json` | Carga compacta (~120 KB) com todos os concursos da Mega-Sena desde 1996 |
 | **Plano B** | Entrada manual | Conferência imediata quando as APIs atrasam ou ficam fora do ar |
 
 ---
@@ -112,14 +123,14 @@ O projeto segue uma arquitetura em camadas com **MVVM** (`Provider` + `ChangeNot
 ```text
 lib/
 ├── domain/                  # Dart puro (sem Flutter, Drift ou HTTP)
-│   ├── models/              # Entidades imutáveis e value objects
+│   ├── models/              # LotteryGameType/LotterySpec, entidades imutáveis e faixas
 │   └── use_cases/           # Combinatória, conferência, parser em lote, histórico e balanço
 ├── data/                    # Persistência local e integrações externas
-│   ├── database/            # AppDatabase e tabelas SQLite (Drift)
+│   ├── database/            # AppDatabase (Drift schema v2 com PK composta) e tabelas SQLite
 │   ├── repositories/        # Draws (stream compartilhado), Tickets, Favorites e Settings
-│   └── services/            # APIs HTTP com fallback, backup JSON/CSV e updater Android
+│   └── services/            # APIs HTTP multi-modalidade, backup JSON v2/CSV e updater Android
 └── ui/                      # Apresentação (Flutter + Material 3)
-    ├── core/                # Tema, tokens semânticos, rotas, navegação e widgets reutilizáveis
+    ├── core/                # Tema, tokens por modalidade, ActiveLotteryController, rotas e widgets
     └── features/            # dashboard, tickets, favorites, draws, history, finance e settings
 ```
 
@@ -165,6 +176,7 @@ python3 scripts/generate-flathub-sources.py --check
 
 ## Documentação e Licença
 
+- Plano multi-modalidade, entregas e backlog (Onda 2): [docs/PLANO_MULTI_LOTERIA.md](docs/PLANO_MULTI_LOTERIA.md)
 - Análise técnica, regras de negócio e precisão matemática: [docs/ANALISE.md](docs/ANALISE.md)
 - Empacotamento Flatpak e checklist Flathub: [docs/FLATHUB.md](docs/FLATHUB.md)
 - Licença: [MIT](LICENSE)

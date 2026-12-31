@@ -1,8 +1,8 @@
 # Plano de Implementação & Status — Loteria Conferência (Multi-Modalidade)
 
-**Branch:** `feat/multi-loteria` (a partir de `main` / `v1.2.0` `0e7d0d0`)
-**Commit base da implementação:** `a954b97`
-**Status geral:** **Onda 1 100% concluída** (`flutter analyze`: 0 issues | `flutter test`: **277/277 passando**)
+**Branch:** `main` *(branch `feat/multi-loteria` mergeada via PR #1)*
+**Releases publicadas:** `v2.0.0` (Onda 1) e **`v2.0.1`** (polimentos do Code Review — `Latest`, APK + Flatpak)
+**Status geral:** **Onda 1 + Polimentos do Code Review 100% concluídos** (`dart analyze`: 0 issues | `flutter test`: **289/289 passando**)
 
 ---
 
@@ -56,9 +56,10 @@
 ## 3. O Que Falta / Próximos Passos
 
 ### A. Entrega e Release
-- [x] Abrir Pull Request de `feat/multi-loteria` → `main` (#1 — mergeado em `main`)
-- [x] Atualizar versão (`pubspec.yaml` e `linux/flatpak/io.github.reynegton.numeros_mega_sena.metainfo.xml` para `v2.0.0`) e publicar a tag/release `v2.0.0`.
-- [ ] Validar os workflows de CI (`Build Android` e `Build Linux Flatpak`) na release `v2.0.0`.
+- [x] Abrir Pull Request de `feat/multi-loteria` → `main` (#1 — mergeado em `main`).
+- [x] Atualizar versão (`pubspec.yaml` e `linux/flatpak/io.github.reynegton.numeros_mega_sena.metainfo.xml` para `v2.0.0` e `v2.0.1`) e publicar tags/releases.
+- [x] Validar os workflows de CI (`Build Android` e `Build Linux Flatpak`) nas releases `v2.0.0` e `v2.0.1` (APK e Flatpak publicados com sucesso).
+- [x] Polimentos do Code Review entregues na `v2.0.1` + correção de changelog duplicado, links clicáveis, histórico fixo das últimas 5 builds e revisão completa do `README.md` (pendente apenas commit/push/tag).
 
 ### B. Onda 2 — Modalidades com Mecânica Extra (fora desta primeira entrega)
 Também possuem API pública na Caixa/LoteriasCaixa, mas exigem campos/UI específicos além de dezenas:
@@ -77,4 +78,4 @@ Também possuem API pública na Caixa/LoteriasCaixa, mas exigem campos/UI espec�
 - [x] **`LatestTicketsSummarySection` / `_SimulatedTicketCard`:** na Lotomania, ajustar `maxHits` para destacar corretamente quando um jogo tiver `0 acertos` (premiado) ao lado de jogos não premiados.
 - [x] **`FinancialSummarySection`:** simplificar `byGameType.entries.elementAt(i)` para uma única variável `entry` por iteração.
 - [x] **`BackupService._ticketGameFromJson`:** trocar `map.containsKey('gameType')` por `map['gameType'] != null` para herdar o `gameType` do bilhete pai mesmo se vier `null` explícito.
-- [ ] **README / screenshots:** atualizar capturas de tela em `docs/screenshots/` com a nova UI multi-loteria e o nome **Loteria Conferência**, e corrigir a menção antiga `Financeiro → Atualizações do aplicativo` para `Configurações` (menção no `README.md` já corrigida; screenshots pendentes).
+- [ ] **Screenshots (`docs/screenshots/`):** atualizar as capturas de tela com a nova UI multi-modalidade e o nome **Loteria Conferência** *(texto completo do `README.md` já atualizado)*.

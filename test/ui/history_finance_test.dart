@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/native.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -78,6 +79,7 @@ class _FakeAndroidUpdatePlatform implements AndroidUpdatePlatform {
   final Directory updatesDir;
   ApkInstallOutcome installOutcome;
   int openSettingsCalls = 0;
+  final List<String> openedUrls = [];
 
   @override
   bool get isAndroid => true;
@@ -94,6 +96,12 @@ class _FakeAndroidUpdatePlatform implements AndroidUpdatePlatform {
   @override
   Future<void> openUnknownAppSourcesSettings() async {
     openSettingsCalls++;
+  }
+
+  @override
+  Future<bool> openExternalUrl(String url) async {
+    openedUrls.add(url);
+    return true;
   }
 
   @override
@@ -126,6 +134,9 @@ class _FakeNonAndroidUpdatePlatform implements AndroidUpdatePlatform {
 
   @override
   Future<void> openUnknownAppSourcesSettings() async {}
+
+  @override
+  Future<bool> openExternalUrl(String url) async => false;
 
   @override
   Future<ApkInstallOutcome> installApk(String filePath) async {
@@ -1159,6 +1170,167 @@ void main() {
           find.textContaining('Instalador do Android aberto'),
           findsOneWidget,
         );
+      },
+    );
+
+    testWidgets(
+      'AppUpdatesCard deduplica changelog repetido e torna link do GitHub clicável',
+      (tester) async {
+        const changelogUrl =
+            'https://github.com/reynegton/numeros_mega_sena/compare/v2.0.0...v2.0.1';
+        final tempDir = await tester.runAsync(
+          () => Directory.systemTemp.createTemp('changelog_link_test_'),
+        );
+        addTearDown(() async {
+          if (tempDir != null && await tempDir.exists()) {
+            await tempDir.delete(recursive: true);
+          }
+        });
+
+        final fakePlatform = _FakeAndroidUpdatePlatform(updatesDir: tempDir!);
+        final mockClient = MockClient((_) async {
+          return http.Response(
+            jsonEncode({
+              'tag_name': 'v2.0.1',
+              'name': 'v2.0.1',
+              'body':
+                  '**Full Changelog**: $changelogUrl\n\n**Full Changelog**: $changelogUrl',
+              'html_url':
+                  'https://github.com/reynegton/numeros_mega_sena/releases/tag/v2.0.1',
+              'assets': [],
+            }),
+            200,
+          );
+        });
+        final updateService = AppUpdateService(
+          client: mockClient,
+          platform: fakePlatform,
+        );
+        final settingsViewModel = SettingsViewModel(
+          ticketRepository: ticketRepository,
+          favoriteGameRepository: favoriteRepository,
+          drawRepository: drawRepository,
+          settingsRepository: settingsRepository,
+        );
+        final appUpdateViewModel = AppUpdateViewModel(
+          appUpdateService: updateService,
+        );
+        addTearDown(() {
+          settingsViewModel.dispose();
+          appUpdateViewModel.dispose();
+          updateService.close();
+        });
+
+        await tester.pumpWidget(
+          wrapView(
+            SettingsView(
+              settingsViewModel: settingsViewModel,
+              appUpdateViewModel: appUpdateViewModel,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.runAsync(() => appUpdateViewModel.checkForUpdates());
+        await tester.pumpAndSettle();
+
+        final notesFinder = find.textContaining(changelogUrl, findRichText: true);
+        expect(notesFinder, findsOneWidget);
+
+        final richText = tester.widget<RichText>(notesFinder);
+        final plainText = richText.text.toPlainText();
+        expect(changelogUrl.allMatches(plainText).length, 1);
+        expect(plainText.contains('**'), isFalse);
+
+        TextSpan? linkSpan;
+        richText.text.visitChildren((span) {
+          if (span is TextSpan && span.text == changelogUrl) {
+            linkSpan = span;
+            return false;
+          }
+          return true;
+        });
+
+        expect(linkSpan, isNotNull);
+        expect(linkSpan!.recognizer, isA<TapGestureRecognizer>());
+        (linkSpan!.recognizer! as TapGestureRecognizer).onTap!();
+        await tester.pump();
+
+        expect(fakePlatform.openedUrls, [changelogUrl]);
+      },
+    );
+
+    testWidgets(
+      'AppUpdatesCard exibe fixo o histórico das últimas 5 builds mesmo sem atualização nova',
+      (tester) async {
+        final tempDir = await tester.runAsync(
+          () => Directory.systemTemp.createTemp('recent_releases_test_'),
+        );
+        addTearDown(() async {
+          if (tempDir != null && await tempDir.exists()) {
+            await tempDir.delete(recursive: true);
+          }
+        });
+
+        final fakePlatform = _FakeAndroidUpdatePlatform(updatesDir: tempDir!);
+        final mockClient = MockClient((request) async {
+          if (request.url.path.endsWith('/releases')) {
+            return http.Response(
+              jsonEncode([
+                for (final tag in ['v2.0.1', 'v2.0.0', 'v1.2.0', 'v1.1.1', 'v1.0.0'])
+                  {
+                    'tag_name': tag,
+                    'name': tag,
+                    'draft': false,
+                    'body':
+                        '**Full Changelog**: https://github.com/reynegton/numeros_mega_sena/releases/tag/$tag',
+                    'html_url':
+                        'https://github.com/reynegton/numeros_mega_sena/releases/tag/$tag',
+                    'published_at': '2026-12-30T20:00:00Z',
+                    'assets': [],
+                  },
+              ]),
+              200,
+            );
+          }
+          return http.Response('Not Found', 404);
+        });
+        final updateService = AppUpdateService(
+          client: mockClient,
+          platform: fakePlatform,
+        );
+        final settingsViewModel = SettingsViewModel(
+          ticketRepository: ticketRepository,
+          favoriteGameRepository: favoriteRepository,
+          drawRepository: drawRepository,
+          settingsRepository: settingsRepository,
+        );
+        final appUpdateViewModel = AppUpdateViewModel(
+          appUpdateService: updateService,
+        );
+        addTearDown(() {
+          settingsViewModel.dispose();
+          appUpdateViewModel.dispose();
+          updateService.close();
+        });
+
+        await tester.pumpWidget(
+          wrapView(
+            SettingsView(
+              settingsViewModel: settingsViewModel,
+              appUpdateViewModel: appUpdateViewModel,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Últimas versões'), findsOneWidget);
+        expect(find.text('v2.0.1'), findsOneWidget);
+        expect(find.text('v2.0.0'), findsOneWidget);
+        expect(find.text('v1.2.0'), findsOneWidget);
+        expect(find.text('v1.1.1'), findsOneWidget);
+        expect(find.text('v1.0.0'), findsOneWidget);
+        expect(find.text('Atual'), findsOneWidget);
       },
     );
 

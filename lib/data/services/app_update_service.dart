@@ -83,6 +83,8 @@ abstract class AndroidUpdatePlatform {
 
   Future<void> openUnknownAppSourcesSettings();
 
+  Future<bool> openExternalUrl(String url);
+
   Future<ApkInstallOutcome> installApk(String filePath);
 
   Future<Directory> getUpdatesDirectory();
@@ -162,6 +164,26 @@ class MethodChannelAndroidUpdatePlatform implements AndroidUpdatePlatform {
       await _channel.invokeMethod<void>('openUnknownAppSourcesSettings');
     } on MissingPluginException {
       // Sem suporte nativo neste ambiente.
+    }
+  }
+
+  @override
+  Future<bool> openExternalUrl(String url) async {
+    final trimmed = url.trim();
+    if (!isAndroid ||
+        (!trimmed.startsWith('https://') && !trimmed.startsWith('http://'))) {
+      return false;
+    }
+    try {
+      final opened = await _channel.invokeMethod<bool>(
+        'openExternalUrl',
+        {'url': trimmed},
+      );
+      return opened ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
     }
   }
 
@@ -266,6 +288,28 @@ class AppUpdateService {
     return value.trim();
   }
 
+  /// Remove blocos/linhas duplicados (ex.: `Full Changelog` gerado duas vezes pelo CI).
+  static String sanitizeReleaseNotes(String raw) {
+    final normalized = raw.replaceAll('\r\n', '\n').trim();
+    if (normalized.isEmpty) {
+      return '';
+    }
+
+    final blocks = normalized.split(RegExp(r'\n{2,}'));
+    final seenBlocks = <String>{};
+    final uniqueBlocks = <String>[];
+
+    for (final block in blocks) {
+      final trimmedBlock = block.trim();
+      if (trimmedBlock.isEmpty) continue;
+      if (seenBlocks.add(trimmedBlock)) {
+        uniqueBlocks.add(trimmedBlock);
+      }
+    }
+
+    return uniqueBlocks.join('\n\n');
+  }
+
   Future<AppVersionInfo> getCurrentVersion() => _platform.getAppVersion();
 
   Future<UpdateCheckResult> checkForUpdate() async {
@@ -323,23 +367,89 @@ class AppUpdateService {
       );
     }
 
-    final tagName = (data['tag_name'] as String?)?.trim() ?? '';
-    if (tagName.isEmpty) {
+    final release = _parseRelease(data);
+    if (release == null) {
       throw const AppUpdateException(
         'A release mais recente não possui uma tag de versão válida.',
       );
     }
 
+    final hasUpdate = compareVersions(release.version, current.versionName) > 0;
+    return UpdateCheckResult(
+      currentVersion: current.versionName,
+      latestRelease: release,
+      hasUpdate: hasUpdate,
+    );
+  }
+
+  /// Busca as últimas [limit] releases publicadas no GitHub Releases.
+  Future<List<ReleaseUpdateInfo>> fetchRecentReleases({int limit = 5}) async {
+    final safeLimit = limit.clamp(1, 20);
+    final uri = Uri.https(
+      'api.github.com',
+      '/repos/$repoOwner/$repoName/releases',
+      {'per_page': '$safeLimit'},
+    );
+
+    final http.Response response;
+    try {
+      response = await _client
+          .get(
+            uri,
+            headers: const {
+              'Accept': 'application/vnd.github+json',
+              'User-Agent': 'mega-sena-conferencia-app',
+            },
+          )
+          .timeout(_requestTimeout);
+    } catch (_) {
+      return const [];
+    }
+
+    if (response.statusCode != 200) {
+      return const [];
+    }
+
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    } catch (_) {
+      return const [];
+    }
+    if (decoded is! List) {
+      return const [];
+    }
+
+    final releases = <ReleaseUpdateInfo>[];
+    for (final item in decoded) {
+      if (item is! Map) continue;
+      final map = Map<String, dynamic>.from(item);
+      if (map['draft'] == true) continue;
+      final parsed = _parseRelease(map);
+      if (parsed != null) {
+        releases.add(parsed);
+      }
+      if (releases.length >= safeLimit) break;
+    }
+    return releases;
+  }
+
+  ReleaseUpdateInfo? _parseRelease(Map<String, dynamic> data) {
+    final tagName = (data['tag_name'] as String?)?.trim() ?? '';
+    if (tagName.isEmpty) {
+      return null;
+    }
+
     final version = _normalizeVersion(tagName);
     final title = (data['name'] as String?)?.trim();
-    final notes = (data['body'] as String?)?.trim() ?? '';
+    final notes = sanitizeReleaseNotes((data['body'] as String?) ?? '');
     final htmlUrl = (data['html_url'] as String?)?.trim() ?? '';
     final publishedAtRaw = (data['published_at'] as String?)?.trim();
     final publishedAt =
         publishedAtRaw == null ? null : DateTime.tryParse(publishedAtRaw);
 
     final apkAsset = _pickApkAsset(data['assets']);
-    final release = ReleaseUpdateInfo(
+    return ReleaseUpdateInfo(
       tagName: tagName,
       version: version,
       title: (title == null || title.isEmpty) ? tagName : title,
@@ -349,13 +459,6 @@ class AppUpdateService {
       apkFileName: apkAsset?.name,
       apkSizeBytes: apkAsset?.sizeBytes,
       publishedAt: publishedAt,
-    );
-
-    final hasUpdate = compareVersions(release.version, current.versionName) > 0;
-    return UpdateCheckResult(
-      currentVersion: current.versionName,
-      latestRelease: release,
-      hasUpdate: hasUpdate,
     );
   }
 
@@ -500,6 +603,10 @@ class AppUpdateService {
 
   Future<void> openUnknownAppSourcesSettings() {
     return _platform.openUnknownAppSourcesSettings();
+  }
+
+  Future<bool> openExternalUrl(String url) {
+    return _platform.openExternalUrl(url);
   }
 
   /// Fecha o cliente HTTP interno, caso tenha sido criado por esta instância.

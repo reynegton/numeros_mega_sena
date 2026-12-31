@@ -27,6 +27,7 @@ class _FakeAndroidUpdatePlatform implements AndroidUpdatePlatform {
   Object? installError;
 
   int openSettingsCalls = 0;
+  final List<String> openedUrls = [];
   final List<String> installedPaths = [];
 
   @override
@@ -48,6 +49,12 @@ class _FakeAndroidUpdatePlatform implements AndroidUpdatePlatform {
     if (openSettingsError != null) {
       throw openSettingsError!;
     }
+  }
+
+  @override
+  Future<bool> openExternalUrl(String url) async {
+    openedUrls.add(url);
+    return true;
   }
 
   @override
@@ -655,6 +662,27 @@ void main() {
       expect(requestCount, 0);
       expect(vm.hasAutoChecked, isFalse);
       expect(vm.shouldShowUpdateBanner, isFalse);
+    });
+
+    test('openExternalUrl abre URLs http/https válidas e rejeita inválidas', () async {
+      final platform = _FakeAndroidUpdatePlatform(updatesDir: tempDir);
+      final service = AppUpdateService(
+        client: MockClient((_) async => http.Response('Not Found', 404)),
+        platform: platform,
+      );
+      final vm = AppUpdateViewModel(appUpdateService: service);
+      addTearDown(() {
+        vm.dispose();
+        service.close();
+      });
+
+      const validUrl =
+          'https://github.com/reynegton/numeros_mega_sena/compare/v2.0.0...v2.0.1';
+      expect(await vm.openExternalUrl(validUrl), isTrue);
+      expect(platform.openedUrls, [validUrl]);
+
+      expect(await vm.openExternalUrl('javascript:alert(1)'), isFalse);
+      expect(platform.openedUrls, [validUrl]);
     });
   });
 }

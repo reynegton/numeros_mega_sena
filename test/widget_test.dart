@@ -29,6 +29,9 @@ class _FakeAndroidPlatform implements AndroidUpdatePlatform {
   Future<void> openUnknownAppSourcesSettings() async {}
 
   @override
+  Future<bool> openExternalUrl(String url) async => true;
+
+  @override
   Future<ApkInstallOutcome> installApk(String filePath) async {
     return ApkInstallOutcome.started;
   }

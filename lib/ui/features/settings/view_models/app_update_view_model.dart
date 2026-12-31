@@ -29,6 +29,9 @@ class AppUpdateViewModel extends ChangeNotifier {
   String? _downloadedApkPath;
   String? _updateMessage;
   String? _updateError;
+  List<ReleaseUpdateInfo> _recentReleases = const [];
+  bool _isLoadingRecentReleases = false;
+  bool _hasLoadedRecentReleases = false;
 
   String get currentAppVersion => _currentAppVersion;
   bool get isAndroidUpdaterSupported =>
@@ -49,6 +52,8 @@ class AppUpdateViewModel extends ChangeNotifier {
   String? get downloadedApkPath => _downloadedApkPath;
   String? get updateMessage => _updateMessage;
   String? get updateError => _updateError;
+  List<ReleaseUpdateInfo> get recentReleases => _recentReleases;
+  bool get isLoadingRecentReleases => _isLoadingRecentReleases;
 
   Future<void> _loadCurrentAppVersion() async {
     try {
@@ -80,6 +85,7 @@ class AppUpdateViewModel extends ChangeNotifier {
             ? 'Nenhuma atualização publicada no momento.'
             : 'Seu aplicativo já está na versão mais recente (v${result.currentVersion}).';
       }
+      unawaited(loadRecentReleases(force: true));
     } on AppUpdateException catch (error) {
       _updateError = error.message;
     } catch (error) {
@@ -188,6 +194,44 @@ class AppUpdateViewModel extends ChangeNotifier {
     } catch (error) {
       _updateError = 'Erro ao abrir configurações de permissão: $error';
       _safeNotify();
+    }
+  }
+
+  Future<void> loadRecentReleases({int limit = 5, bool force = false}) async {
+    if (!isAndroidUpdaterSupported) return;
+    if (_isLoadingRecentReleases) return;
+    if (!force && _hasLoadedRecentReleases) return;
+
+    _isLoadingRecentReleases = true;
+    _safeNotify();
+
+    try {
+      final releases = await _appUpdateService.fetchRecentReleases(
+        limit: limit,
+      );
+      if (releases.isNotEmpty) {
+        _recentReleases = List.unmodifiable(releases);
+      }
+      _hasLoadedRecentReleases = true;
+    } catch (_) {
+      // Falha silenciosa: histórico de releases é informativo.
+    } finally {
+      _isLoadingRecentReleases = false;
+      _safeNotify();
+    }
+  }
+
+  Future<bool> openExternalUrl(String url) async {
+    final trimmed = url.trim();
+    if (!trimmed.startsWith('https://') && !trimmed.startsWith('http://')) {
+      return false;
+    }
+    try {
+      return await _appUpdateService.openExternalUrl(trimmed);
+    } catch (error) {
+      _updateError = 'Não foi possível abrir o link: $error';
+      _safeNotify();
+      return false;
     }
   }
 
