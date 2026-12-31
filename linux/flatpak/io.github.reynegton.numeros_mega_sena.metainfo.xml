@@ -52,6 +52,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="2.0.2" date="2026-12-31">
+      <description>
+        <p>Links clicáveis e sem duplicação no changelog de atualizações Android, histórico fixo das últimas 5 versões em Configurações, correção de release notes duplicadas no CI e atualização completa da documentação do projeto.</p>
+      </description>
+    </release>
     <release version="2.0.1" date="2026-12-30">
       <description>
         <p>Polimentos pós-revisão: repasse da modalidade de Favoritos para Histórico, validação estrita de moeda e 2º sorteio parcial na conferência rápida, destaque de 0 acertos premiado na Lotomania, selo Acumulou nos cards de sorteio, herança segura de gameType no backup e título da janela Windows.</p>

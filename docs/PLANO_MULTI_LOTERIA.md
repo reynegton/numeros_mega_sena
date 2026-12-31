@@ -1,7 +1,7 @@
 # Plano de Implementação & Status — Loteria Conferência (Multi-Modalidade)
 
 **Branch:** `main` *(branch `feat/multi-loteria` mergeada via PR #1)*
-**Releases publicadas:** `v2.0.0` (Onda 1) e **`v2.0.1`** (polimentos do Code Review — `Latest`, APK + Flatpak)
+**Releases publicadas:** `v2.0.0` (Onda 1), `v2.0.1` (polimentos Code Review) e **`v2.0.2`** (changelog clicável, últimas 5 builds, `README.md` e regras de IA)
 **Status geral:** **Onda 1 + Polimentos do Code Review 100% concluídos** (`dart analyze`: 0 issues | `flutter test`: **289/289 passando**)
 
 ---
@@ -59,7 +59,7 @@
 - [x] Abrir Pull Request de `feat/multi-loteria` → `main` (#1 — mergeado em `main`).
 - [x] Atualizar versão (`pubspec.yaml` e `linux/flatpak/io.github.reynegton.numeros_mega_sena.metainfo.xml` para `v2.0.0` e `v2.0.1`) e publicar tags/releases.
 - [x] Validar os workflows de CI (`Build Android` e `Build Linux Flatpak`) nas releases `v2.0.0` e `v2.0.1` (APK e Flatpak publicados com sucesso).
-- [x] Polimentos do Code Review entregues na `v2.0.1` + correção de changelog duplicado, links clicáveis, histórico fixo das últimas 5 builds e revisão completa do `README.md` (pendente apenas commit/push/tag).
+- [x] Polimentos do Code Review entregues na `v2.0.1` + correção de changelog duplicado, links clicáveis, histórico fixo das últimas 5 builds, revisão completa do `README.md` e regras de IA (`AGENTS.md`, `.agents/rules/`, `CLAUDE.md`) publicados na **`v2.0.2`**.
 
 ### B. Onda 2 — Modalidades com Mecânica Extra (fora desta primeira entrega)
 Também possuem API pública na Caixa/LoteriasCaixa, mas exigem campos/UI específicos além de dezenas:
