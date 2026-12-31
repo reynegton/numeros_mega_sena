@@ -28,7 +28,7 @@ description: Regras de empacotamento Flatpak offline, updater nativo Android, CI
 1. Garantir `dart analyze lib/ test/` com `No issues found!` e `flutter test --no-pub --timeout=30s` 100% verde.
 2. Atualizar versão em `pubspec.yaml` (`version: X.Y.Z+N`, incrementando o build number `+N`).
 3. Adicionar `<release version="X.Y.Z" date="YYYY-MM-DD">` no topo de `<releases>` em `linux/flatpak/io.github.reynegton.numeros_mega_sena.metainfo.xml`.
-4. Atualizar o estado em `docs/PLANO_MULTI_LOTERIA.md` se houver entrega de marco/onda.
+4. Atualizar o estado vivo e o tópico correspondente em `docs/PLANO_DE_IMPLEMENTACAO.md` se houver entrega de marco/onda.
 5. Commitar: `chore(release): bump version to X.Y.Z`.
 6. Criar tag anotada: `git tag -a vX.Y.Z -m "Release vX.Y.Z"`.
 7. Enviar: `git push origin main vX.Y.Z`.

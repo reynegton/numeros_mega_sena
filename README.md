@@ -176,7 +176,7 @@ python3 scripts/generate-flathub-sources.py --check
 
 ## Documentação e Licença
 
-- Plano multi-modalidade, entregas e backlog (Onda 2): [docs/PLANO_MULTI_LOTERIA.md](docs/PLANO_MULTI_LOTERIA.md)
+- Plano de implementação, histórico de evolução e backlog: [docs/PLANO_DE_IMPLEMENTACAO.md](docs/PLANO_DE_IMPLEMENTACAO.md)
 - Análise técnica, regras de negócio e precisão matemática: [docs/ANALISE.md](docs/ANALISE.md)
 - Empacotamento Flatpak e checklist Flathub: [docs/FLATHUB.md](docs/FLATHUB.md)
 - Licença: [MIT](LICENSE)

@@ -7,7 +7,7 @@
 ## 1. Como se situar rapidamente em um chat novo
 
 Antes de planejar ou alterar código em um chat novo:
-1. Leia [`docs/PLANO_MULTI_LOTERIA.md`](docs/PLANO_MULTI_LOTERIA.md) para ver o **estado vivo** (última release, o que já foi entregue e o backlog da Onda 2).
+1. Leia [`docs/PLANO_DE_IMPLEMENTACAO.md`](docs/PLANO_DE_IMPLEMENTACAO.md) para ver o **estado vivo**, o histórico de evolução por tópico, a frente atual em desenvolvimento (Multi-Loteria) e o backlog de futuros planos.
 2. Rode `git status --short && git log -n 5 --oneline --decorate` para confirmar branch, última tag e estado da worktree.
 3. Consulte as regras detalhadas em `.agents/rules/` quando o trabalho tocar essas áreas:
    - [`.agents/rules/arquitetura-e-ui.md`](.agents/rules/arquitetura-e-ui.md) — fronteiras de camadas, Design System, ViewModels, multi-loteria e padrões de teste.
@@ -92,12 +92,12 @@ lib/
 - **Git e releases:** **nunca** faça `git commit`, `git push` ou crie tags sem autorização explícita do usuário.
 - **Dependências:** evite adicionar pacotes no `pubspec.yaml` (quebra o build offline do Flatpak até regerar `pubspec-sources.json`). Para recursos Android simples, estenda o `MethodChannel` existente em `android/app/src/main/kotlin/com/megasena/mega_sena_conferencia/MainActivity.kt`.
 - **Validação obrigatória antes de entregar:** `./scripts/dev.sh run dart analyze lib/ test/` com `No issues found!` e `./scripts/dev.sh run flutter test --no-pub --timeout=30s` 100% verde.
-- **Documentação viva:** ao concluir marcos importantes ou novas ondas, atualize `docs/PLANO_MULTI_LOTERIA.md` e, se mudar funcionalidades visíveis, o `README.md`.
+- **Documentação viva:** ao iniciar ou concluir marcos, novos tópicos ou ondas, atualize `docs/PLANO_DE_IMPLEMENTACAO.md` (mantendo o histórico de evolução e o backlog centralizados) e, se mudar funcionalidades visíveis, o `README.md`.
 
 ---
 
 ## 7. Documentação de Referência
 
-- Roadmap, entregas e backlog: [`docs/PLANO_MULTI_LOTERIA.md`](docs/PLANO_MULTI_LOTERIA.md)
+- Plano de implementação, evolução por tópicos e backlog: [`docs/PLANO_DE_IMPLEMENTACAO.md`](docs/PLANO_DE_IMPLEMENTACAO.md)
 - Regras de negócio, matemática combinatória e arquitetura: [`docs/ANALISE.md`](docs/ANALISE.md)
 - Empacotamento Flatpak e Flathub: [`docs/FLATHUB.md`](docs/FLATHUB.md)
