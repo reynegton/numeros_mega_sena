@@ -109,4 +109,13 @@ Itens fora de uma onda específica que podem ser puxados a qualquer momento:
   - Garantir **verificação automática silenciosa ao abrir o app** nas duas plataformas (Android já possui via `checkForUpdatesSilently()` + `AppBanner` no `AppShell`; estender para Windows com leitura da versão do executável, download em streaming do instalador `.exe`, abertura do Inno Setup e encerramento limpo do app para atualização por cima).
   - Avaliar/adicionar preferência opcional *"Verificar atualizações ao iniciar"* (ligada por padrão) em **Configurações** e exibir histórico fixo das últimas 5 builds também no Windows.
 - [ ] **Documentação:** adicionar instruções de download/instalação Windows (incluindo nota sobre aviso do Windows SmartScreen sem *Code Signing*) no `README.md`.
-- [ ] *(Novos tópicos e planos futuros entram como **Tópico 6**, **Tópico 7**, etc. abaixo desta linha.)*
+
+---
+
+## Tópico 6 — Preparação para Hub Público de Releases (Repo Privado) *(Planejado — Preparação)*
+
+Preparar o app e o CI para, no futuro, permitir privatizar o repositório de código e publicar os binários em um repositório público centralizado de releases (compartilhado com outros projetos), **sem migrar ainda**:
+- [ ] **Filtro por prefixo de tag no `AppUpdateService`:** aceitar `tagPrefix` configurável (ex.: aceitar tanto `v*` atual quanto `loteria-v*` no futuro), buscando via `/releases` filtrado por prefixo em vez de depender exclusivamente de `/releases/latest` global do repositório.
+- [ ] **Configuração centralizada do alvo de releases:** parametrizar `repoOwner`, `repoName` e `tagPrefix` (e futuramente suporte opcional a manifesto estático `latest.json` no GitHub Pages para evitar rate limit de 60 req/h por IP).
+- [ ] **Otimização de minutos do CI (quando privatizar):** manter `analyze` + `test` em `push`/`PR` e disparar builds pesados (Android, Flatpak, Windows) somente em tags `v*` / `workflow_dispatch`; preparar suporte a `RELEASES_REPO_TOKEN` + `repository:` no `softprops/action-gh-release@v2` para o momento da migração.
+- [ ] *(Novos tópicos e planos futuros entram como **Tópico 7**, **Tópico 8**, etc. abaixo desta linha.)*
