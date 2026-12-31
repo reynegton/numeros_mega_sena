@@ -92,4 +92,21 @@ Itens fora de uma onda específica que podem ser puxados a qualquer momento:
   - Rodar `flutter test --coverage` na esteira, ignorando arquivos gerados (`*.g.dart`).
   - Adicionar script leve (ex.: `scripts/coverage_summary.py`) para calcular cobertura total e por camada (`domain/`, `data/`, `ui/`), publicar tabela no **GitHub Actions Job Summary** (`$GITHUB_STEP_SUMMARY`) e opcionalmente validar piso mínimo.
   - Exibir a cobertura atual no `README.md` (badge/seção de qualidade) e no resumo vivo deste documento.
-- [ ] *(Novos tópicos e planos futuros entram como **Tópico 5**, **Tópico 6**, etc. abaixo desta linha.)*
+
+---
+
+## Tópico 5 — Distribuição e Auto-Update Windows (GitHub Actions + Inno Setup) *(Planejado)*
+
+- [ ] **Metadados e ícone Windows:** atualizar `windows/runner/Runner.rc` (nome/descrição **Loteria Conferência**) e garantir `windows/runner/resources/app_icon.ico` atualizado a partir de `assets/icon/app_icon.png`.
+- [ ] **Instalador Inno Setup 6 (`windows/installer/loteria_conferencia.iss`):**
+  - Instalação por usuário (`PrivilegesRequired=lowest`, sem exigir administrador/UAC e sem certificado pago), atalho no Menu Iniciar/Área de Trabalho, desinstalador nativo e preservação do banco SQLite local.
+  - Gerar `loteria-conferencia-setup-x64.exe` recebendo a versão da tag via `/DMyAppVersion=...` no `ISCC.exe`.
+- [ ] **Workflow `.github/workflows/windows-build.yml` (`runs-on: windows-latest`):**
+  - Compilar `flutter build windows --release` (com `--build-name` e `--build-number` derivados da tag `v*`, condicionado ao gate de testes do Tópico 4).
+  - Gerar e publicar **ambos** nas **GitHub Releases** em tags `v*` (sem `generate_release_notes: true`): instalador `loteria-conferencia-setup-x64.exe` (Inno Setup) e portável `loteria-conferencia-windows-x64.zip`.
+- [ ] **Atualização in-app e verificação automática ao iniciar (Android + Windows):**
+  - Generalizar a plataforma do `AppUpdateService` / `AppUpdateViewModel` para suportar **Android (APK)** e **Windows (`*-setup-x64.exe`)**, mantendo desativado no Linux Flatpak.
+  - Garantir **verificação automática silenciosa ao abrir o app** nas duas plataformas (Android já possui via `checkForUpdatesSilently()` + `AppBanner` no `AppShell`; estender para Windows com leitura da versão do executável, download em streaming do instalador `.exe`, abertura do Inno Setup e encerramento limpo do app para atualização por cima).
+  - Avaliar/adicionar preferência opcional *"Verificar atualizações ao iniciar"* (ligada por padrão) em **Configurações** e exibir histórico fixo das últimas 5 builds também no Windows.
+- [ ] **Documentação:** adicionar instruções de download/instalação Windows (incluindo nota sobre aviso do Windows SmartScreen sem *Code Signing*) no `README.md`.
+- [ ] *(Novos tópicos e planos futuros entram como **Tópico 6**, **Tópico 7**, etc. abaixo desta linha.)*
