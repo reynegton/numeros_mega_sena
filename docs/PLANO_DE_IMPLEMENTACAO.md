@@ -8,7 +8,7 @@
 
 - **Branch principal:** `main`
 - **Última release publicada:** **`v2.0.2`** (`v2.0.0` Onda 1 → `v2.0.1` polimentos Code Review → `v2.0.2` changelog clicável, últimas 5 builds, `README.md` e regras de IA)
-- **Qualidade:** `dart analyze lib/ test/`: **0 issues** | `flutter test`: **289/289 passando**
+- **Qualidade:** `dart analyze lib/ test/`: **0 issues** | `flutter test --coverage`: **294/294 passando** (**90.42%** de cobertura total) | `test_coverage_summary.py`: **10/10 passando**
 - **Frente atual em desenvolvimento:** **Tópico 2 — Multi-Loteria** *(Onda 1 100% concluída e publicada; Onda 2 planejada)*
 
 ---
@@ -76,22 +76,22 @@ Itens fora de uma onda específica que podem ser puxados a qualquer momento:
 
 ---
 
-## Tópico 4 — Qualidade, Esteira de Testes, Integração e Cobertura *(Planejado)*
+## Tópico 4 — Qualidade, Esteira de Testes, Integração e Cobertura *(Fase 1 ✅ | Fase 2 Opcional)*
 
 ### 4.1 Diagnóstico Atual da Esteira (CI)
-- **Build Android** (`.github/workflows/android-build.yml`): já executa `flutter analyze` e `flutter test` antes do build (quebra o build Android se algum teste falhar).
-- **Build Linux Flatpak** (`.github/workflows/linux-flatpak.yml`): ainda **não** executa `flutter test` nem depende de um gate de testes — em caso de falha de teste, o Flatpak ainda poderia ser compilado/publicado.
-- **Cobertura e testes de integração E2E:** ainda não são medidos na esteira nem exibidos no projeto.
+- **Quality Gate reutilizável** (`.github/workflows/quality-gate.yml`): executa `flutter analyze`, `flutter test --coverage` e publica o resumo de cobertura (`scripts/coverage_summary.py`) no Job Summary.
+- **Build Android** (`.github/workflows/android-build.yml`) e **Build Linux Flatpak** (`.github/workflows/linux-flatpak.yml`): ambos dependem do workflow reutilizável `quality-gate.yml`, bloqueando geração e publicação de artefatos caso análise ou testes falhem.
+- **Cobertura e testes de integração E2E:** medidos via `coverage_summary.py` (`lcov.info`) e suíte E2E Fase 1 em `test/integration/`.
 
 ### 4.2 Plano de Evolução
-- [ ] **Gate obrigatório de testes antes de qualquer build/release:** unificar ou condicionar os builds (Android e Linux Flatpak) a um job/etapa de qualidade (`flutter analyze` + `flutter test --coverage`), bloqueando geração e publicação de artefatos caso qualquer teste falhe.
-- [ ] **Testes de integração ponta a ponta (E2E):**
-  - *Fase 1 (rápida, zero dependências extras, sem impacto no Flatpak offline):* suíte `test/integration/` montando `MegaSenaApp` completo com `AppDatabase.forTesting(NativeDatabase.memory())`, `MockClient` e fakes de plataforma, cobrindo jornadas completas (cadastro multi-modalidade → sincronização de sorteio → conferência e prêmio → Financeiro → exportação/restauração Backup v2 → Favorito para Histórico → fluxo de update Android) rodando direto na esteira.
-  - *Fase 2 (opcional):* `integration_test` nativo no runner Linux via `xvfb-run` (`flutter test integration_test -d linux`), avaliando impacto em `pubspec.lock` / `pubspec-sources.json`.
-- [ ] **Cobertura de testes (`lcov.info`) e visibilidade no projeto:**
+- [x] **Gate obrigatório de testes antes de qualquer build/release:** unificar ou condicionar os builds (Android e Linux Flatpak) a um job/etapa de qualidade (`flutter analyze` + `flutter test --coverage`), bloqueando geração e publicação de artefatos caso qualquer teste falhe.
+- **Testes de integração ponta a ponta (E2E):**
+  - [x] *Fase 1 (rápida, zero dependências extras, sem impacto no Flatpak offline):* suíte `test/integration/` montando `MegaSenaApp` completo com `AppDatabase.forTesting(NativeDatabase.memory())`, `MockClient` e fakes de plataforma, cobrindo jornadas completas (cadastro multi-modalidade → sincronização de sorteio → conferência e prêmio → Financeiro → exportação/restauração Backup v2 → Favorito para Histórico → fluxo de update Android) rodando direto na esteira.
+  - [ ] *Fase 2 (opcional):* `integration_test` nativo no runner Linux via `xvfb-run` (`flutter test integration_test -d linux`), avaliando impacto em `pubspec.lock` / `pubspec-sources.json`.
+- [x] **Cobertura de testes (`lcov.info`) e visibilidade no projeto:**
   - Rodar `flutter test --coverage` na esteira, ignorando arquivos gerados (`*.g.dart`).
-  - Adicionar script leve (ex.: `scripts/coverage_summary.py`) para calcular cobertura total e por camada (`domain/`, `data/`, `ui/`), publicar tabela no **GitHub Actions Job Summary** (`$GITHUB_STEP_SUMMARY`) e opcionalmente validar piso mínimo.
-  - Exibir a cobertura atual no `README.md` (badge/seção de qualidade) e no resumo vivo deste documento.
+  - Script leve `scripts/coverage_summary.py` (com 10/10 testes em `scripts/test_coverage_summary.py`) para calcular cobertura total e por camada (`domain/` **95.89%**, `data/` **86.36%**, `ui/` **90.86%**, `outros` **93.88%**, total **90.42%**), publicar tabela no **GitHub Actions Job Summary** (`$GITHUB_STEP_SUMMARY`) e validar piso mínimo.
+  - Exibir a cobertura atual no `README.md` (seção de qualidade e cobertura) e no resumo vivo deste documento.
 
 ---
 
