@@ -167,10 +167,29 @@ python3 scripts/generate-flathub-sources.py --check
 
 ---
 
+## Qualidade e Cobertura
+
+- **Análise estática:** `dart analyze lib/ test/` sem issues.
+- **Testes automatizados:** **294/294 testes Flutter** (incluindo suíte E2E Fase 1 em `test/integration/`) + **10/10 testes Python** do resumidor de cobertura.
+- **Gate de CI:** os builds Android e Linux Flatpak dependem da etapa de qualidade (`flutter analyze` + `flutter test --coverage`).
+
+### Cobertura de Testes (LCOV)
+
+| Camada | Arquivos | Cobertas | Total | Cobertura |
+| :--- | ---: | ---: | ---: | ---: |
+| `domain/` | 12 | 536 | 559 | 95.89% |
+| `data/` | 14 | 1260 | 1459 | 86.36% |
+| `ui/` | 47 | 5267 | 5797 | 90.86% |
+| `outros` | 1 | 92 | 98 | 93.88% |
+| **Total** | **74** | **7155** | **7913** | **90.42%** |
+
+---
+
 ## CI/CD (GitHub Actions)
 
-- **Build Android** ([`.github/workflows/android-build.yml`](.github/workflows/android-build.yml)): executa `flutter analyze`, `flutter test`, assina o APK de release com keystore fixa via secrets (`ANDROID_KEYSTORE_*`), gera o artefato `mega-sena-conferencia-android-apk` e publica automaticamente nas **Releases** em tags `v*` (com `--build-name` e `--build-number` derivados da tag).
-- **Build Linux Flatpak** ([`.github/workflows/linux-flatpak.yml`](.github/workflows/linux-flatpak.yml)): valida sincronismo de `pubspec-sources.json`, compila o Flatpak offline em sandbox (`flatpak-builder --sandbox`), roda `appstreamcli` / `flatpak-builder-lint`, gera o bundle `io.github.reynegton.numeros_mega_sena-x86_64.flatpak` e publica nas **Releases** em tags `v*`.
+- **Quality Gate** ([`.github/workflows/quality-gate.yml`](.github/workflows/quality-gate.yml)): workflow reutilizável que executa `flutter analyze`, `flutter test --coverage` e o resumo de cobertura (`scripts/coverage_summary.py`) no Job Summary.
+- **Build Android** ([`.github/workflows/android-build.yml`](.github/workflows/android-build.yml)): depende de `quality-gate.yml`, assina o APK de release com keystore fixa via secrets (`ANDROID_KEYSTORE_*`), gera o artefato `mega-sena-conferencia-android-apk` e publica automaticamente nas **Releases** em tags `v*` (com `--build-name` e `--build-number` derivados da tag).
+- **Build Linux Flatpak** ([`.github/workflows/linux-flatpak.yml`](.github/workflows/linux-flatpak.yml)): depende de `quality-gate.yml`, valida sincronismo de `pubspec-sources.json`, compila o Flatpak offline em sandbox (`flatpak-builder --sandbox`), roda `appstreamcli` / `flatpak-builder-lint`, gera o bundle `io.github.reynegton.numeros_mega_sena-x86_64.flatpak` e publica nas **Releases** em tags `v*`.
 
 ---
 
