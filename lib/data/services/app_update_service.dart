@@ -221,32 +221,92 @@ class MethodChannelAndroidUpdatePlatform implements AndroidUpdatePlatform {
 }
 
 /// Serviço para verificação, download e instalação de atualizações via GitHub Releases.
+class ReleaseTargetConfig {
+  const ReleaseTargetConfig({
+    this.repoOwner = defaultRepoOwner,
+    this.repoName = defaultRepoName,
+    this.tagPrefix = defaultTagPrefix,
+    this.manifestUrl,
+  });
+
+  static const String defaultRepoOwner = 'reynegton';
+  static const String defaultRepoName = 'numeros_mega_sena';
+  static const String defaultTagPrefix = 'v';
+  static const ReleaseTargetConfig defaultTarget = ReleaseTargetConfig();
+
+  final String repoOwner;
+  final String repoName;
+  final String tagPrefix;
+  final String? manifestUrl;
+}
+
 class AppUpdateService {
   AppUpdateService({
     http.Client? client,
     AndroidUpdatePlatform? platform,
-    this.repoOwner = 'reynegton',
-    this.repoName = 'numeros_mega_sena',
+    ReleaseTargetConfig? releaseTarget,
+    String? repoOwner,
+    String? repoName,
+    String? tagPrefix,
+    String? manifestUrl,
   }) : _ownsClient = client == null,
        _client = client ?? http.Client(),
-       _platform = platform ?? const MethodChannelAndroidUpdatePlatform();
+       _platform = platform ?? const MethodChannelAndroidUpdatePlatform(),
+       releaseTarget = ReleaseTargetConfig(
+         repoOwner:
+             repoOwner ??
+             (releaseTarget ?? ReleaseTargetConfig.defaultTarget).repoOwner,
+         repoName:
+             repoName ??
+             (releaseTarget ?? ReleaseTargetConfig.defaultTarget).repoName,
+         tagPrefix:
+             tagPrefix ??
+             (releaseTarget ?? ReleaseTargetConfig.defaultTarget).tagPrefix,
+         manifestUrl:
+             manifestUrl ??
+             (releaseTarget ?? ReleaseTargetConfig.defaultTarget).manifestUrl,
+       );
 
   final bool _ownsClient;
   final http.Client _client;
   final AndroidUpdatePlatform _platform;
-  final String repoOwner;
-  final String repoName;
+  final ReleaseTargetConfig releaseTarget;
+
+  String get repoOwner => releaseTarget.repoOwner;
+  String get repoName => releaseTarget.repoName;
+  String get tagPrefix => releaseTarget.tagPrefix;
+  String? get manifestUrl => releaseTarget.manifestUrl;
 
   static const Duration _requestTimeout = Duration(seconds: 15);
 
   bool get isAndroidInstallerSupported => _platform.isAndroid;
 
-  /// Compara duas versões semânticas (ignorando prefixo `v`/`V` e sufixos `-`/`+`).
+  /// Verifica se [tagName] corresponde ao [tagPrefix] e possui versão numérica válida.
+  static bool matchesTagPrefix(String tagName, String tagPrefix) {
+    final trimmedTag = tagName.trim();
+    final prefix = tagPrefix.trim();
+    if (trimmedTag.isEmpty) return false;
+    String remainder;
+    if (prefix.isEmpty) {
+      remainder = (trimmedTag.startsWith('v') || trimmedTag.startsWith('V'))
+          ? trimmedTag.substring(1)
+          : trimmedTag;
+    } else {
+      if (!trimmedTag.toLowerCase().startsWith(prefix.toLowerCase())) {
+        return false;
+      }
+      remainder = trimmedTag.substring(prefix.length);
+    }
+    final core = remainder.split(RegExp(r'[+-]')).first.trim();
+    return RegExp(r'^\d+(?:\.\d+)*$').hasMatch(core);
+  }
+
+  /// Compara duas versões semânticas (ignorando [tagPrefix], prefixo `v`/`V` e sufixos `-`/`+`).
   ///
   /// Retorna negativo se [a] < [b], zero se iguais e positivo se [a] > [b].
-  static int compareVersions(String a, String b) {
-    final partsA = _parseVersionSegments(a);
-    final partsB = _parseVersionSegments(b);
+  static int compareVersions(String a, String b, {String tagPrefix = ''}) {
+    final partsA = _parseVersionSegments(a, tagPrefix: tagPrefix);
+    final partsB = _parseVersionSegments(b, tagPrefix: tagPrefix);
     final maxLength = partsA.length > partsB.length
         ? partsA.length
         : partsB.length;
@@ -261,8 +321,8 @@ class AppUpdateService {
     return 0;
   }
 
-  static List<int> _parseVersionSegments(String raw) {
-    final normalized = _normalizeVersion(raw);
+  static List<int> _parseVersionSegments(String raw, {String tagPrefix = ''}) {
+    final normalized = normalizeVersion(raw, tagPrefix: tagPrefix);
     if (normalized.isEmpty) {
       return const [0];
     }
@@ -272,8 +332,13 @@ class AppUpdateService {
         .toList();
   }
 
-  static String _normalizeVersion(String raw) {
+  static String normalizeVersion(String raw, {String tagPrefix = ''}) {
     var value = raw.trim();
+    final prefix = tagPrefix.trim();
+    if (prefix.isNotEmpty &&
+        value.toLowerCase().startsWith(prefix.toLowerCase())) {
+      value = value.substring(prefix.length);
+    }
     if (value.startsWith('v') || value.startsWith('V')) {
       value = value.substring(1);
     }
@@ -316,7 +381,8 @@ class AppUpdateService {
     final current = await getCurrentVersion();
     final uri = Uri.https(
       'api.github.com',
-      '/repos/$repoOwner/$repoName/releases/latest',
+      '/repos/$repoOwner/$repoName/releases',
+      {'per_page': '30'},
     );
 
     final http.Response response;
@@ -354,30 +420,46 @@ class AppUpdateService {
       );
     }
 
-    final Map<String, dynamic> data;
+    final List<dynamic> items;
     try {
       final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-      if (decoded is! Map<String, dynamic>) {
-        throw const FormatException('JSON raiz não é um objeto.');
+      if (decoded is! List) {
+        throw const FormatException('JSON raiz não é uma lista.');
       }
-      data = decoded;
+      items = decoded;
     } catch (_) {
       throw const AppUpdateException(
         'Resposta inválida ao verificar atualizações.',
       );
     }
 
-    final release = _parseRelease(data);
-    if (release == null) {
-      throw const AppUpdateException(
-        'A release mais recente não possui uma tag de versão válida.',
+    ReleaseUpdateInfo? best;
+    for (final item in items) {
+      if (item is! Map) continue;
+      final map = Map<String, dynamic>.from(item);
+      if (map['draft'] == true || map['prerelease'] == true) continue;
+      final tagName = (map['tag_name'] as String?)?.trim() ?? '';
+      if (!matchesTagPrefix(tagName, tagPrefix)) continue;
+      final candidate = _parseRelease(map);
+      if (candidate == null) continue;
+      if (best == null ||
+          compareVersions(candidate.version, best.version) > 0) {
+        best = candidate;
+      }
+    }
+
+    if (best == null) {
+      return UpdateCheckResult(
+        currentVersion: current.versionName,
+        latestRelease: null,
+        hasUpdate: false,
       );
     }
 
-    final hasUpdate = compareVersions(release.version, current.versionName) > 0;
+    final hasUpdate = compareVersions(best.version, current.versionName) > 0;
     return UpdateCheckResult(
       currentVersion: current.versionName,
-      latestRelease: release,
+      latestRelease: best,
       hasUpdate: hasUpdate,
     );
   }
@@ -388,7 +470,7 @@ class AppUpdateService {
     final uri = Uri.https(
       'api.github.com',
       '/repos/$repoOwner/$repoName/releases',
-      {'per_page': '$safeLimit'},
+      {'per_page': '30'},
     );
 
     final http.Response response;
@@ -425,6 +507,8 @@ class AppUpdateService {
       if (item is! Map) continue;
       final map = Map<String, dynamic>.from(item);
       if (map['draft'] == true) continue;
+      final tagName = (map['tag_name'] as String?)?.trim() ?? '';
+      if (!matchesTagPrefix(tagName, tagPrefix)) continue;
       final parsed = _parseRelease(map);
       if (parsed != null) {
         releases.add(parsed);
@@ -440,7 +524,7 @@ class AppUpdateService {
       return null;
     }
 
-    final version = _normalizeVersion(tagName);
+    final version = normalizeVersion(tagName, tagPrefix: tagPrefix);
     final title = (data['name'] as String?)?.trim();
     final notes = sanitizeReleaseNotes((data['body'] as String?) ?? '');
     final htmlUrl = (data['html_url'] as String?)?.trim() ?? '';

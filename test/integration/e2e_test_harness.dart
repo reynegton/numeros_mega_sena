@@ -249,7 +249,7 @@ Map<String, dynamic> mockGitHubReleaseJson({
   };
 }
 
-http.Response _jsonResponse(Map<String, dynamic> body, {int statusCode = 200}) {
+http.Response _jsonResponse(Object body, {int statusCode = 200}) {
   return http.Response(
     jsonEncode(body),
     statusCode,
@@ -279,6 +279,7 @@ MockClient createDefaultE2eLotteryMockClient({
 /// Cria um [MockClient] padrão para [AppUpdateService] retornando a release informada.
 MockClient createDefaultE2eUpdateMockClient({
   Map<String, dynamic>? releaseJson,
+  List<Map<String, dynamic>>? releasesJson,
   int statusCode = 200,
   Future<http.Response> Function(http.Request request)? handler,
 }) {
@@ -289,7 +290,7 @@ MockClient createDefaultE2eUpdateMockClient({
     if (statusCode != 200) {
       return http.Response('Error', statusCode);
     }
-    return _jsonResponse(releaseJson ?? mockGitHubReleaseJson());
+    return _jsonResponse(releasesJson ?? [releaseJson ?? mockGitHubReleaseJson()]);
   });
 }
 

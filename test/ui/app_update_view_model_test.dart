@@ -81,13 +81,15 @@ class _SpyHttpClient extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     final bytes = utf8.encode(
-      jsonEncode({
-        'tag_name': 'v1.0.0',
-        'name': 'v1.0.0',
-        'body': '',
-        'html_url': '',
-        'assets': [],
-      }),
+      jsonEncode([
+        {
+          'tag_name': 'v1.0.0',
+          'name': 'v1.0.0',
+          'body': '',
+          'html_url': '',
+          'assets': [],
+        },
+      ]),
     );
     return http.StreamedResponse(Stream.value(bytes), 200);
   }
@@ -140,19 +142,21 @@ void main() {
       final platform = _FakeAndroidUpdatePlatform(updatesDir: tempDir);
       final client = MockClient((_) async {
         return http.Response(
-          jsonEncode({
-            'tag_name': 'v1.2.0',
-            'name': 'Versão 1.2.0',
-            'body': 'Novos recursos.',
-            'html_url': 'https://github.com/reynegton/numeros_mega_sena/releases/tag/v1.2.0',
-            'assets': [
-              {
-                'name': 'mega-sena-release.apk',
-                'browser_download_url': 'https://example.com/mega-sena-release.apk',
-                'size': 256,
-              },
-            ],
-          }),
+          jsonEncode([
+            {
+              'tag_name': 'v1.2.0',
+              'name': 'Versão 1.2.0',
+              'body': 'Novos recursos.',
+              'html_url': 'https://github.com/reynegton/numeros_mega_sena/releases/tag/v1.2.0',
+              'assets': [
+                {
+                  'name': 'mega-sena-release.apk',
+                  'browser_download_url': 'https://example.com/mega-sena-release.apk',
+                  'size': 256,
+                },
+              ],
+            },
+          ]),
           200,
           headers: const {'content-type': 'application/json; charset=utf-8'},
         );
@@ -181,13 +185,15 @@ void main() {
       );
       final client = MockClient((_) async {
         return http.Response(
-          jsonEncode({
-            'tag_name': 'v1.2.0',
-            'name': 'v1.2.0',
-            'body': '',
-            'html_url': 'https://github.com/reynegton/numeros_mega_sena/releases/tag/v1.2.0',
-            'assets': [],
-          }),
+          jsonEncode([
+            {
+              'tag_name': 'v1.2.0',
+              'name': 'v1.2.0',
+              'body': '',
+              'html_url': 'https://github.com/reynegton/numeros_mega_sena/releases/tag/v1.2.0',
+              'assets': [],
+            },
+          ]),
           200,
           headers: const {'content-type': 'application/json; charset=utf-8'},
         );
@@ -253,19 +259,21 @@ void main() {
       return MockClient.streaming((request, _) async {
         if (request.url.host == 'api.github.com') {
           final body = utf8.encode(
-            jsonEncode({
-              'tag_name': 'v1.1.0',
-              'name': 'v1.1.0',
-              'body': 'Correções.',
-              'html_url': 'https://github.com/reynegton/numeros_mega_sena/releases/tag/v1.1.0',
-              'assets': [
-                {
-                  'name': 'mega-sena-release.apk',
-                  'browser_download_url': 'https://example.com/mega-sena-release.apk',
-                  'size': totalBytes,
-                },
-              ],
-            }),
+            jsonEncode([
+              {
+                'tag_name': 'v1.1.0',
+                'name': 'v1.1.0',
+                'body': 'Correções.',
+                'html_url': 'https://github.com/reynegton/numeros_mega_sena/releases/tag/v1.1.0',
+                'assets': [
+                  {
+                    'name': 'mega-sena-release.apk',
+                    'browser_download_url': 'https://example.com/mega-sena-release.apk',
+                    'size': totalBytes,
+                  },
+                ],
+              },
+            ]),
           );
           return http.StreamedResponse(
             Stream.value(body),
@@ -422,19 +430,21 @@ void main() {
       final client = MockClient.streaming((request, _) async {
         if (request.url.host == 'api.github.com') {
           final body = utf8.encode(
-            jsonEncode({
-              'tag_name': 'v1.1.0',
-              'name': 'v1.1.0',
-              'body': '',
-              'html_url': '',
-              'assets': [
-                {
-                  'name': 'mega-sena-release.apk',
-                  'browser_download_url': 'https://example.com/mega-sena-release.apk',
-                  'size': 16,
-                },
-              ],
-            }),
+            jsonEncode([
+              {
+                'tag_name': 'v1.1.0',
+                'name': 'v1.1.0',
+                'body': '',
+                'html_url': '',
+                'assets': [
+                  {
+                    'name': 'mega-sena-release.apk',
+                    'browser_download_url': 'https://example.com/mega-sena-release.apk',
+                    'size': 16,
+                  },
+                ],
+              },
+            ]),
           );
           return http.StreamedResponse(Stream.value(body), 200);
         }
@@ -540,21 +550,23 @@ void main() {
         final client = MockClient((_) async {
           requestCount++;
           return http.Response(
-            jsonEncode({
-              'tag_name': 'v1.2.0',
-              'name': 'Versão 1.2.0',
-              'body': 'Novos recursos.',
-              'html_url':
-                  'https://github.com/reynegton/numeros_mega_sena/releases/tag/v1.2.0',
-              'assets': [
-                {
-                  'name': 'mega-sena-release.apk',
-                  'browser_download_url':
-                      'https://example.com/mega-sena-release.apk',
-                  'size': 256,
-                },
-              ],
-            }),
+            jsonEncode([
+              {
+                'tag_name': 'v1.2.0',
+                'name': 'Versão 1.2.0',
+                'body': 'Novos recursos.',
+                'html_url':
+                    'https://github.com/reynegton/numeros_mega_sena/releases/tag/v1.2.0',
+                'assets': [
+                  {
+                    'name': 'mega-sena-release.apk',
+                    'browser_download_url':
+                        'https://example.com/mega-sena-release.apk',
+                    'size': 256,
+                  },
+                ],
+              },
+            ]),
             200,
             headers: const {'content-type': 'application/json; charset=utf-8'},
           );
@@ -595,14 +607,16 @@ void main() {
         );
         final client = MockClient((_) async {
           return http.Response(
-            jsonEncode({
-              'tag_name': 'v1.2.0',
-              'name': 'v1.2.0',
-              'body': '',
-              'html_url':
-                  'https://github.com/reynegton/numeros_mega_sena/releases/tag/v1.2.0',
-              'assets': [],
-            }),
+            jsonEncode([
+              {
+                'tag_name': 'v1.2.0',
+                'name': 'v1.2.0',
+                'body': '',
+                'html_url':
+                    'https://github.com/reynegton/numeros_mega_sena/releases/tag/v1.2.0',
+                'assets': [],
+              },
+            ]),
             200,
             headers: const {'content-type': 'application/json; charset=utf-8'},
           );

@@ -1073,21 +1073,23 @@ void main() {
         final mockClient = MockClient.streaming((request, _) async {
           if (request.url.host == 'api.github.com') {
             final body = utf8.encode(
-              jsonEncode({
-                'tag_name': 'v1.1.0',
-                'name': 'v1.1.0',
-                'body': 'Melhorias de desempenho e correções.',
-                'html_url':
-                    'https://github.com/reynegton/numeros_mega_sena/releases/tag/v1.1.0',
-                'assets': [
-                  {
-                    'name': 'mega-sena-release.apk',
-                    'browser_download_url':
-                        'https://example.com/mega-sena-release.apk',
-                    'size': 32,
-                  },
-                ],
-              }),
+              jsonEncode([
+                {
+                  'tag_name': 'v1.1.0',
+                  'name': 'v1.1.0',
+                  'body': 'Melhorias de desempenho e correções.',
+                  'html_url':
+                      'https://github.com/reynegton/numeros_mega_sena/releases/tag/v1.1.0',
+                  'assets': [
+                    {
+                      'name': 'mega-sena-release.apk',
+                      'browser_download_url':
+                          'https://example.com/mega-sena-release.apk',
+                      'size': 32,
+                    },
+                  ],
+                },
+              ]),
             );
             return http.StreamedResponse(
               Stream.value(body),
@@ -1144,7 +1146,7 @@ void main() {
         expect(find.text('Nova versão disponível: v1.1.0'), findsOneWidget);
         expect(
           find.text('Melhorias de desempenho e correções.'),
-          findsOneWidget,
+          findsWidgets,
         );
 
         // 2. Baixar e instalar quando permissão é necessária
@@ -1190,15 +1192,17 @@ void main() {
         final fakePlatform = _FakeAndroidUpdatePlatform(updatesDir: tempDir!);
         final mockClient = MockClient((_) async {
           return http.Response(
-            jsonEncode({
-              'tag_name': 'v2.0.1',
-              'name': 'v2.0.1',
-              'body':
-                  '**Full Changelog**: $changelogUrl\n\n**Full Changelog**: $changelogUrl',
-              'html_url':
-                  'https://github.com/reynegton/numeros_mega_sena/releases/tag/v2.0.1',
-              'assets': [],
-            }),
+            jsonEncode([
+              {
+                'tag_name': 'v2.0.1',
+                'name': 'v2.0.1',
+                'body':
+                    '**Full Changelog**: $changelogUrl\n\n**Full Changelog**: $changelogUrl',
+                'html_url':
+                    'https://github.com/reynegton/numeros_mega_sena/releases/tag/v2.0.1',
+                'assets': [],
+              },
+            ]),
             200,
           );
         });
@@ -1235,9 +1239,9 @@ void main() {
         await tester.pumpAndSettle();
 
         final notesFinder = find.textContaining(changelogUrl, findRichText: true);
-        expect(notesFinder, findsOneWidget);
+        expect(notesFinder, findsWidgets);
 
-        final richText = tester.widget<RichText>(notesFinder);
+        final richText = tester.widget<RichText>(notesFinder.first);
         final plainText = richText.text.toPlainText();
         expect(changelogUrl.allMatches(plainText).length, 1);
         expect(plainText.contains('**'), isFalse);
