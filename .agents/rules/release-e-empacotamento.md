@@ -16,11 +16,12 @@ description: Regras de empacotamento Flatpak offline, updater nativo Android, CI
 ## 2. Updater Nativo Android (Sem Dependências Extras)
 - Canal nativo: `com.megasena.mega_sena_conferencia/app_updater` em `android/app/src/main/kotlin/com/megasena/mega_sena_conferencia/MainActivity.kt`.
 - Métodos suportados: `getAppVersion`, `canRequestPackageInstalls`, `openUnknownAppSourcesSettings`, `openExternalUrl`, `installApk`.
-- `AppUpdateService` consulta `/repos/reynegton/numeros_mega_sena/releases/latest` (verificação) e `/releases?per_page=5` (histórico fixo das últimas 5 builds), aplicando `sanitizeReleaseNotes` para deduplicar blocos.
+- `AppUpdateService` usa `ReleaseTargetConfig` e consulta `/repos/<owner>/<repo>/releases` com filtro por `tagPrefix` (ignorando `draft`/`prerelease` na verificação e `draft` no histórico das últimas 5 builds), aplicando `sanitizeReleaseNotes` para deduplicar blocos.
 - No Linux/Desktop (`isAndroidUpdaterSupported == false`), o auto-check silencioso é no-op e o `AppUpdatesCard` permanece oculto (atualizações gerenciadas pelo Flatpak).
 
 ## 3. GitHub Actions e Releases
-- Workflows em `.github/workflows/android-build.yml` e `.github/workflows/linux-flatpak.yml` disparam em `push` para `main`, `pull_request` para `main` e tags `v*`.
+- `quality-gate.yml` roda em `push` e `pull_request` para `main`, além de `workflow_call` para reutilização pelos builds.
+- Workflows em `.github/workflows/android-build.yml` e `.github/workflows/linux-flatpak.yml` disparam apenas em tags `v*` e `workflow_dispatch` (com `needs: quality` e suporte opcional a `vars.RELEASES_REPO` / `secrets.RELEASES_REPO_TOKEN`).
 - **Atenção:** `generate_release_notes: true` deve existir **apenas** em `android-build.yml` (nunca nos dois workflows ao mesmo tempo, senão o `Full Changelog` é anexado em duplicidade na release).
 - Se duas tags forem geradas em sequência rápida e a anterior terminar depois na fila do CI, confira `gh release list --limit 3` e garanta que a versão mais nova esteja marcada como `Latest` (`gh release edit vX.Y.Z --latest`).
 

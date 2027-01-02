@@ -85,6 +85,33 @@ void main() {
     }
   });
 
+  group('ReleaseTargetConfig', () {
+    test('expõe valores padrão e permite override customizado', () {
+      const defaults = ReleaseTargetConfig.defaultTarget;
+      expect(defaults.repoOwner, 'reynegton');
+      expect(defaults.repoName, 'numeros_mega_sena');
+      expect(defaults.tagPrefix, 'v');
+      expect(defaults.manifestUrl, isNull);
+
+      const custom = ReleaseTargetConfig(
+        repoOwner: 'org-hub',
+        repoName: 'releases-hub',
+        tagPrefix: 'loteria-v',
+        manifestUrl: 'https://example.com/manifest.json',
+      );
+      final service = AppUpdateService(
+        platform: platform,
+        releaseTarget: custom,
+      );
+      addTearDown(service.close);
+
+      expect(service.repoOwner, 'org-hub');
+      expect(service.repoName, 'releases-hub');
+      expect(service.tagPrefix, 'loteria-v');
+      expect(service.manifestUrl, 'https://example.com/manifest.json');
+    });
+  });
+
   group('AppUpdateService.compareVersions', () {
     test('compara versões semânticas corretamente', () {
       expect(AppUpdateService.compareVersions('1.0.0', 'v1.1.0'), isNegative);
@@ -93,6 +120,33 @@ void main() {
       expect(AppUpdateService.compareVersions('1.0', '1.0.0'), 0);
       expect(AppUpdateService.compareVersions('v1.2.3-beta.1', '1.2.3'), 0);
     });
+
+    test('normaliza e compara versões com tagPrefix customizado', () {
+      expect(
+        AppUpdateService.normalizeVersion('loteria-v2.0.3+1', tagPrefix: 'loteria-v'),
+        '2.0.3',
+      );
+      expect(
+        AppUpdateService.compareVersions(
+          'loteria-v2.0.3',
+          '2.0.2',
+          tagPrefix: 'loteria-v',
+        ),
+        isPositive,
+      );
+      expect(
+        AppUpdateService.matchesTagPrefix('loteria-v2.0.3', 'loteria-v'),
+        isTrue,
+      );
+      expect(
+        AppUpdateService.matchesTagPrefix('outro-v9.9.9', 'loteria-v'),
+        isFalse,
+      );
+      expect(
+        AppUpdateService.matchesTagPrefix('viewer-2.0.0', 'v'),
+        isFalse,
+      );
+    });
   });
 
   group('AppUpdateService.checkForUpdate', () {
@@ -100,32 +154,34 @@ void main() {
       final client = MockClient((request) async {
         expect(
           request.url.toString(),
-          'https://api.github.com/repos/reynegton/numeros_mega_sena/releases/latest',
+          'https://api.github.com/repos/reynegton/numeros_mega_sena/releases?per_page=30',
         );
         expect(request.headers['Accept'], 'application/vnd.github+json');
         expect(request.headers['User-Agent'], 'mega-sena-conferencia-app');
         return http.Response(
-          jsonEncode({
-            'tag_name': 'v1.2.0',
-            'name': 'Mega-Sena v1.2.0',
-            'body': 'Correções e melhorias.',
-            'html_url': 'https://github.com/reynegton/numeros_mega_sena/releases/tag/v1.2.0',
-            'published_at': '2026-12-28T12:00:00Z',
-            'assets': [
-              {
-                'name': 'mega-sena-debug.apk',
-                'browser_download_url':
-                    'https://example.com/mega-sena-debug.apk',
-                'size': 1024,
-              },
-              {
-                'name': 'mega-sena-release.apk',
-                'browser_download_url':
-                    'https://example.com/mega-sena-release.apk',
-                'size': 2048,
-              },
-            ],
-          }),
+          jsonEncode([
+            {
+              'tag_name': 'v1.2.0',
+              'name': 'Mega-Sena v1.2.0',
+              'body': 'Correções e melhorias.',
+              'html_url': 'https://github.com/reynegton/numeros_mega_sena/releases/tag/v1.2.0',
+              'published_at': '2026-12-28T12:00:00Z',
+              'assets': [
+                {
+                  'name': 'mega-sena-debug.apk',
+                  'browser_download_url':
+                      'https://example.com/mega-sena-debug.apk',
+                  'size': 1024,
+                },
+                {
+                  'name': 'mega-sena-release.apk',
+                  'browser_download_url':
+                      'https://example.com/mega-sena-release.apk',
+                  'size': 2048,
+                },
+              ],
+            },
+          ]),
           200,
           headers: const {'content-type': 'application/json; charset=utf-8'},
         );
@@ -146,16 +202,73 @@ void main() {
       expect(result.latestRelease!.apkSizeBytes, 2048);
     });
 
+    test('filtra hub compartilhado, ignora draft/prerelease e escolhe maior versão fora de ordem', () async {
+      final client = MockClient((request) async {
+        expect(
+          request.url.toString(),
+          'https://api.github.com/repos/org/hub/releases?per_page=30',
+        );
+        return http.Response(
+          jsonEncode([
+            {'tag_name': 'outro-v9.9.9', 'name': 'Outro app', 'assets': []},
+            {'tag_name': 'viewer-2.0.0', 'name': 'Viewer', 'assets': []},
+            {
+              'tag_name': 'loteria-v3.0.0',
+              'name': 'Draft',
+              'draft': true,
+              'assets': [],
+            },
+            {
+              'tag_name': 'loteria-v2.5.0',
+              'name': 'Prerelease',
+              'prerelease': true,
+              'assets': [],
+            },
+            {'tag_name': 'loteria-v1.5.0', 'name': 'Antiga', 'assets': []},
+            {'tag_name': 'loteria-v2.0.3', 'name': 'Mais nova', 'assets': []},
+          ]),
+          200,
+          headers: const {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+
+      final service = AppUpdateService(
+        client: client,
+        platform: platform,
+        repoOwner: 'org',
+        repoName: 'hub',
+        tagPrefix: 'loteria-v',
+      );
+      final result = await service.checkForUpdate();
+
+      expect(result.hasUpdate, isTrue);
+      expect(result.latestRelease?.tagName, 'loteria-v2.0.3');
+      expect(result.latestRelease?.version, '2.0.3');
+    });
+
+    test('retorna sem atualização quando lista é vazia', () async {
+      final client = MockClient((_) async => http.Response(jsonEncode([]), 200));
+      final service = AppUpdateService(client: client, platform: platform);
+
+      final result = await service.checkForUpdate();
+
+      expect(result.currentVersion, '1.0.0');
+      expect(result.latestRelease, isNull);
+      expect(result.hasUpdate, isFalse);
+    });
+
     test('retorna hasUpdate falso quando app já está atualizado', () async {
       final client = MockClient((_) async {
         return http.Response(
-          jsonEncode({
-            'tag_name': 'v1.0.0',
-            'name': 'v1.0.0',
-            'body': 'Versão atual.',
-            'html_url': 'https://github.com/reynegton/numeros_mega_sena/releases/tag/v1.0.0',
-            'assets': [],
-          }),
+          jsonEncode([
+            {
+              'tag_name': 'v1.0.0',
+              'name': 'v1.0.0',
+              'body': 'Versão atual.',
+              'html_url': 'https://github.com/reynegton/numeros_mega_sena/releases/tag/v1.0.0',
+              'assets': [],
+            },
+          ]),
           200,
           headers: const {'content-type': 'application/json; charset=utf-8'},
         );
@@ -347,12 +460,20 @@ void main() {
       );
     });
 
-    test('fetchRecentReleases retorna até 5 releases publicadas ignorando drafts', () async {
+    test('fetchRecentReleases retorna até 5 releases publicadas ignorando drafts e outras tags', () async {
       final client = MockClient((request) async {
         expect(request.url.path, '/repos/reynegton/numeros_mega_sena/releases');
-        expect(request.url.queryParameters['per_page'], '5');
+        expect(request.url.queryParameters['per_page'], '30');
         return http.Response(
           jsonEncode([
+            {
+              'tag_name': 'outro-v9.9.9',
+              'name': 'Outro app',
+              'draft': false,
+              'body': '',
+              'html_url': 'https://github.com/reynegton/numeros_mega_sena/releases/tag/outro-v9.9.9',
+              'assets': [],
+            },
             {
               'tag_name': 'v2.0.2',
               'name': 'v2.0.2',

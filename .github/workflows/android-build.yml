@@ -2,10 +2,7 @@ name: Build Android
 
 on:
   push:
-    branches: [main]
     tags: ['v*']
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -100,5 +97,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          repository: ${{ vars.RELEASES_REPO }}
+          token: ${{ secrets.RELEASES_REPO_TOKEN || github.token }}
           files: build/app/outputs/flutter-apk/mega-sena-conferencia-release.apk
           generate_release_notes: true

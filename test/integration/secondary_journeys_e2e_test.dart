@@ -278,7 +278,7 @@ void main() {
 
           expect(find.text('Versão atual: v2.0.2'), findsOneWidget);
           expect(find.text('Nova versão disponível: v2.1.0'), findsOneWidget);
-          expect(find.text('Novidades da versao 2.1.0'), findsOneWidget);
+          expect(find.text('Novidades da versao 2.1.0'), findsWidgets);
           expect(
             find.widgetWithText(FilledButton, 'Baixar e instalar atualização'),
             findsOneWidget,

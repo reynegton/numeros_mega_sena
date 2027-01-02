@@ -258,20 +258,22 @@ void main() {
         platform: const _FakeAndroidPlatform(),
         client: MockClient((_) async {
           return http.Response(
-            jsonEncode({
-              'tag_name': 'v1.2.0',
-              'name': 'Release 1.2.0',
-              'body': 'Melhorias gerais',
-              'html_url': 'https://example.com/releases/v1.2.0',
-              'assets': [
-                {
-                  'name': 'mega-sena-1.2.0.apk',
-                  'browser_download_url':
-                      'https://example.com/mega-sena-1.2.0.apk',
-                  'size': 123456,
-                },
-              ],
-            }),
+            jsonEncode([
+              {
+                'tag_name': 'v1.2.0',
+                'name': 'Release 1.2.0',
+                'body': 'Melhorias gerais',
+                'html_url': 'https://example.com/releases/v1.2.0',
+                'assets': [
+                  {
+                    'name': 'mega-sena-1.2.0.apk',
+                    'browser_download_url':
+                        'https://example.com/mega-sena-1.2.0.apk',
+                    'size': 123456,
+                  },
+                ],
+              },
+            ]),
             200,
             headers: {'content-type': 'application/json; charset=utf-8'},
           );

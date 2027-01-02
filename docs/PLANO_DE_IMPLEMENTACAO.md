@@ -7,8 +7,8 @@
 ## Estado Atual (Resumo Vivo)
 
 - **Branch principal:** `main`
-- **Última release publicada:** **`v2.0.2`** (`v2.0.0` Onda 1 → `v2.0.1` polimentos Code Review → `v2.0.2` changelog clicável, últimas 5 builds, `README.md` e regras de IA)
-- **Qualidade:** `dart analyze lib/ test/`: **0 issues** | `flutter test --coverage`: **294/294 passando** (**90.42%** de cobertura total) | `test_coverage_summary.py`: **10/10 passando**
+- **Última release publicada:** **`v2.0.3`** (`v2.0.0` Onda 1 → `v2.0.1` polimentos Code Review → `v2.0.2` changelog clicável, últimas 5 builds, `README.md` e regras de IA → `v2.0.3` Quality Gate, cobertura LCOV e suíte E2E Fase 1)
+- **Qualidade:** `dart analyze lib/ test/`: **0 issues** | `flutter test --coverage`: **298/298 passando** (**90.42%** de cobertura total) | `test_coverage_summary.py`: **10/10 passando**
 - **Frente atual em desenvolvimento:** **Tópico 2 — Multi-Loteria** *(Onda 1 100% concluída e publicada; Onda 2 planejada)*
 
 ---
@@ -112,10 +112,39 @@ Itens fora de uma onda específica que podem ser puxados a qualquer momento:
 
 ---
 
-## Tópico 6 — Preparação para Hub Público de Releases (Repo Privado) *(Planejado — Preparação)*
+## Tópico 6 — Preparação para Hub Público de Releases (Repo Privado) ✅
 
 Preparar o app e o CI para, no futuro, permitir privatizar o repositório de código e publicar os binários em um repositório público centralizado de releases (compartilhado com outros projetos), **sem migrar ainda**:
-- [ ] **Filtro por prefixo de tag no `AppUpdateService`:** aceitar `tagPrefix` configurável (ex.: aceitar tanto `v*` atual quanto `loteria-v*` no futuro), buscando via `/releases` filtrado por prefixo em vez de depender exclusivamente de `/releases/latest` global do repositório.
-- [ ] **Configuração centralizada do alvo de releases:** parametrizar `repoOwner`, `repoName` e `tagPrefix` (e futuramente suporte opcional a manifesto estático `latest.json` no GitHub Pages para evitar rate limit de 60 req/h por IP).
-- [ ] **Otimização de minutos do CI (quando privatizar):** manter `analyze` + `test` em `push`/`PR` e disparar builds pesados (Android, Flatpak, Windows) somente em tags `v*` / `workflow_dispatch`; preparar suporte a `RELEASES_REPO_TOKEN` + `repository:` no `softprops/action-gh-release@v2` para o momento da migração.
-- [ ] *(Novos tópicos e planos futuros entram como **Tópico 7**, **Tópico 8**, etc. abaixo desta linha.)*
+- [x] **Filtro por prefixo de tag no `AppUpdateService`:** aceita `tagPrefix` configurável (ex.: aceitar tanto `v*` atual quanto `loteria-v*` no futuro), buscando via `/releases` filtrado por prefixo em vez de depender exclusivamente de `/releases/latest` global do repositório.
+- [x] **Configuração centralizada do alvo de releases:** `ReleaseTargetConfig` parametriza `repoOwner`, `repoName` e `tagPrefix` (e futuramente suporte opcional a manifesto estático `latest.json` no GitHub Pages para evitar rate limit de 60 req/h por IP).
+- [x] **Otimização de minutos do CI (quando privatizar):** `quality-gate.yml` roda `analyze` + `test` em `push`/`PR` para `main` e `workflow_call`, enquanto builds pesados (Android, Flatpak) disparam somente em tags `v*` / `workflow_dispatch`; suporte opcional a `vars.RELEASES_REPO` e `secrets.RELEASES_REPO_TOKEN` no `softprops/action-gh-release@v2` pronto para o momento da migração.
+
+---
+
+## Tópico 7 — Distribuição Android via F-Droid e IzzyOnDroid *(Planejado)*
+
+### 7.1 Diagnóstico, Pré-requisitos e Trade-offs
+- **Base favorável já existente:** licença `MIT` (`LICENSE`), zero dependências proprietárias (sem Google Play Services, Firebase, Crashlytics, AdMob ou trackers) e configuração Gradle limpa (`android/app/build.gradle.kts`).
+- **Trade-off com o Tópico 6 (Repo Privado):** tanto o **F-Droid oficial** quanto o **IzzyOnDroid** exigem **repositório de código-fonte público** (FOSS auditável e compilável a partir do código-fonte). Caso o repositório seja privatizado no futuro, a distribuição via F-Droid deixa de ser aplicável.
+- **Assinatura do APK e migração de usuários:**
+  - O **F-Droid oficial** assina o APK com chave própria por padrão (impedindo upgrade direto sobre o APK do GitHub Releases; o usuário precisaria exportar backup JSON, desinstalar e reinstalar), salvo se forem configurados *Reproducible Builds* no F-Droid.
+  - O **IzzyOnDroid** espelha o APK publicado nas GitHub Releases mantendo a assinatura original do projeto, sendo um caminho rápido para entrada imediata no ecossistema F-Droid.
+
+### 7.2 Plano Técnico de Implementação
+- [ ] **Separar *product flavors* Android (`github` vs `fdroid`) e desabilitar o auto-updater no flavor `fdroid`:**
+  - Configurar `flavorDimensions += "distribution"` com os flavors `github` e `fdroid` em `android/app/build.gradle.kts`, preservando `applicationId = "com.megasena.mega_sena_conferencia"`.
+  - Remover `<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />` (e o `FileProvider` exclusivo do instalador de APK) do `AndroidManifest.xml` principal, movendo-os para `android/app/src/github/AndroidManifest.xml` (o F-Droid proíbe auto-atualização interna e barra `REQUEST_INSTALL_PACKAGES`).
+  - Introduzir flag de compilação `--dart-define=ENABLE_IN_APP_UPDATER=false` (padrão `true` no build `github`) lida em `AppUpdateService` (`isAndroidUpdaterSupported`), garantindo que no flavor `fdroid` o auto-check silencioso em `MegaSenaApp` seja no-op e o `AppUpdatesCard` fique oculto (mesmo comportamento do Linux Flatpak).
+  - Cobrir o comportamento com testes unitários (`ENABLE_IN_APP_UPDATER=false` desabilita verificação e UI de atualização).
+- [ ] **Alinhar `versionCode` e validar dependências nativas no build F-Droid:**
+  - Alinhar o `versionCode` em `pubspec.yaml` com a regra aplicada em `.github/workflows/android-build.yml` (`MAJOR*10000 + MINOR*100 + PATCH` ou incremento consistente por release) para suportar detecção automática de versões (`AutoUpdateMode: Version`) no `fdroiddata`.
+  - Verificar a compilação de `sqlite3_flutter_libs: ^0.6.0+eol` no ambiente isolado do `fdroidserver` (NDK/CMake sem downloads opacos), avaliando migração futura para `drift` + `sqlite3` (native assets / build hooks) quando estável.
+  - Garantir versão do Flutter fixada em tag oficial compatível com `srclibs` do F-Droid e ausência de binários pré-compilados no repositório.
+- [ ] **Adicionar metadados no padrão Fastlane (`fastlane/metadata/android/`):**
+  - Criar `fastlane/metadata/android/pt-BR/` (e `en-US/`) contendo `title.txt`, `short_description.txt`, `full_description.txt`, ícone, feature graphic, capturas em `images/phoneScreenshots/` e notas em `changelogs/<versionCode>.txt`.
+  - Incorporar a criação do changelog Fastlane ao checklist de release em `.agents/rules/release-e-empacotamento.md`.
+- [ ] **Estender CI e publicar em duas fases:**
+  - *Fase 1 — IzzyOnDroid (rápida):* ajustar `.github/workflows/android-build.yml` para compilar e publicar também o APK `mega-sena-conferencia-fdroid-release.apk` (`flutter build apk --release --flavor fdroid --dart-define=ENABLE_IN_APP_UPDATER=false`) nas GitHub Releases e abrir solicitação de inclusão no repositório do IzzyOnDroid.
+  - *Fase 2 — F-Droid Oficial (`gitlab.com/fdroid/fdroiddata`):* criar a receita `metadata/com.megasena.mega_sena_conferencia.yml`, validar o build localmente com `fdroid build`, avaliar suporte a *Reproducible Builds* (para manter compatibilidade de assinatura com GitHub Releases) e abrir Merge Request no `fdroiddata`.
+  - *Documentação:* adicionar instruções e badges de instalação via IzzyOnDroid / F-Droid no `README.md`.
+- [ ] *(Novos tópicos e planos futuros entram como **Tópico 8**, **Tópico 9**, etc. abaixo desta linha.)*
