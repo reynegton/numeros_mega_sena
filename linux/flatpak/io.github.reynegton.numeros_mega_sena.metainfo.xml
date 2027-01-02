@@ -52,6 +52,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="2.0.4" date="2027-01-02">
+      <description>
+        <p>Preparação do AppUpdateService para hub público de releases com filtro por prefixo de tag (ReleaseTargetConfig), otimização dos workflows de CI (Quality Gate em push/PR e builds de release em tags) e planejamento da distribuição Android via F-Droid/IzzyOnDroid.</p>
+      </description>
+    </release>
     <release version="2.0.3" date="2027-01-01">
       <description>
         <p>Quality gate de CI com resumo de cobertura por camada, suíte E2E da Fase 1 e atualização do plano de implementação com roteiro de qualidade, distribuição Windows e futuro repositório público de releases.</p>

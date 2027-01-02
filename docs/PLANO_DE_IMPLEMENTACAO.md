@@ -7,7 +7,7 @@
 ## Estado Atual (Resumo Vivo)
 
 - **Branch principal:** `main`
-- **Última release publicada:** **`v2.0.3`** (`v2.0.0` Onda 1 → `v2.0.1` polimentos Code Review → `v2.0.2` changelog clicável, últimas 5 builds, `README.md` e regras de IA → `v2.0.3` Quality Gate, cobertura LCOV e suíte E2E Fase 1)
+- **Última release publicada:** **`v2.0.4`** (`v2.0.0` Onda 1 → `v2.0.1` polimentos Code Review → `v2.0.2` changelog clicável, últimas 5 builds, `README.md` e regras de IA → `v2.0.3` Quality Gate, cobertura LCOV e suíte E2E Fase 1 → `v2.0.4` preparação para Hub Público de Releases e otimização de CI)
 - **Qualidade:** `dart analyze lib/ test/`: **0 issues** | `flutter test --coverage`: **298/298 passando** (**90.42%** de cobertura total) | `test_coverage_summary.py`: **10/10 passando**
 - **Frente atual em desenvolvimento:** **Tópico 2 — Multi-Loteria** *(Onda 1 100% concluída e publicada; Onda 2 planejada)*
 
